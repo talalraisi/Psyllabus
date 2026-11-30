@@ -1795,3 +1795,7 @@ input[type='range'].slider:focus-visible::-moz-range-thumb {
   .max-h-\[50vh\] { max-height: calc(50vh / var(--z)); }
   .pt-\[12vh\] { padding-top: calc(12vh / var(--z)); }
 }
+
+/* A test fills the screen (components/QuizRunner): the sidebar, the phone's
+   top bar and the floating buttons step aside until it is left or marked. */
+html.quiz-focus .app-chrome { display: none !important; }

@@ -225,8 +225,21 @@ export default function QuizRunner({
   const lastSwitchRef = useRef(null)
   const finishRef = useRef(null)
   const answersRef = useRef({})
+  const hrefRef = useRef(null)
+
+  // A test fills the screen: no sidebar or menus to wander off through
+  // (html.quiz-focus in globals.css). Leave, Finish and the results bring
+  // them back.
+  useEffect(() => {
+    if (phase !== PHASE.quiz) return
+    document.documentElement.classList.add('quiz-focus')
+    return () => document.documentElement.classList.remove('quiz-focus')
+  }, [phase])
 
   useEffect(() => {
+    // This test's own address, taken now: by the time a page that is being
+    // left saves the test, the address bar already shows where you went.
+    hrefRef.current = window.location.pathname + window.location.search
     async function load() {
       const user = await getCurrentUser(supabase)
       if (!user) {
@@ -236,9 +249,9 @@ export default function QuizRunner({
       setUserId(user.id)
 
       // Back to a test you left part-way: the same questions, your answers,
-      // and the clock where it stopped. Paused, so it waits for you.
+      // the question you were on and the clock where it stopped. It carries on.
       const kept = readOpenQuiz(user.id)
-      if (kept && kept.href === window.location.pathname + window.location.search && kept.questionIds?.length) {
+      if (kept && kept.href === hrefRef.current && kept.questionIds?.length) {
         const [{ data: rows }, profileRow] = await Promise.all([
           supabase.from('questions').select('*').in('id', kept.questionIds),
           getProfile(supabase, user.id),
@@ -259,11 +272,13 @@ export default function QuizRunner({
           timeLimitRef.current = kept.timeLimit ?? null
           setSecondsLeft(kept.secondsLeft ?? null)
           setWatch(kept.watch || 0)
-          lastSwitchRef.current = null
-          setPaused(true)
+          lastSwitchRef.current = Date.now()
+          setPaused(false)
           setPhase(PHASE.quiz)
           return
         }
+        // Its questions are gone (retired since): nothing to come back to.
+        clearOpenQuiz()
       }
 
       if (mode === 'mistakes') {
@@ -583,7 +598,7 @@ export default function QuizRunner({
    * the page, or the phone closing the tab, does not lose it.
    */
   const snapshot = () => ({
-    href: window.location.pathname + window.location.search,
+    href: hrefRef.current,
     title: [subject, mode === 'subtopic' ? subtopic : mode === 'topic' ? topic : null].filter(Boolean).join(' · ') || 'Your test',
     userId,
     questionIds: questions.map((q) => q.id),

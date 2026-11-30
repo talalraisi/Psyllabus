@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import SyllabiMark from '@/components/SyllabiMark'
 import TutorChat from '@/components/syllabi/TutorChat'
 import { canOpenSyllabi } from '@/lib/access'
@@ -29,6 +30,8 @@ export function SyllabiProvider({ profile, children }) {
   const available = canOpenSyllabi(profile)
   const [state, setState] = useState(null)
   const count = useRef(0)
+  // In a test, the full chat opens in a tab of its own: the test stays put.
+  const inTest = usePathname() === '/dashboard/quiz'
 
   // Opening Syllabi opens the chat, on the right subject and topic, and
   // nothing more: no question typed in for the student and nothing sent on
@@ -88,7 +91,11 @@ export function SyllabiProvider({ profile, children }) {
                   </p>
                 )}
               </div>
-              <Link href={state.chatId ? `/dashboard/syllabi?chat=${state.chatId}` : '/dashboard/syllabi'} onClick={close} className="rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
+              <Link
+                href={state.chatId ? `/dashboard/syllabi?chat=${state.chatId}` : '/dashboard/syllabi'}
+                onClick={inTest ? undefined : close}
+                target={inTest ? '_blank' : undefined}
+                rel={inTest ? 'noopener' : undefined} className="rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
                 Open full
               </Link>
               <button type="button" onClick={close} aria-label="Close Syllabi" className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>

@@ -92,7 +92,7 @@ function QuizPageInner() {
       <Page width="narrow">
         <button
           onClick={() => router.push(backHref)}
-          className="mb-8 inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 hover:text-[var(--text)]"
+          className="app-chrome mb-8 inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 hover:text-[var(--text)]"
           style={{ color: 'var(--text-muted)' }}
         >
           <IconArrowLeft width={13} height={13} />

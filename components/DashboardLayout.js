@@ -24,7 +24,7 @@ import {
 import { planLabel, hasAllSubjects } from '@/lib/access'
 import { clearCache } from '@/lib/cache'
 import TimerPill from '@/components/TimerPill'
-import ResumeQuizPill from '@/components/ResumeQuizPill'
+import { readOpenQuiz } from '@/lib/quiz-resume'
 import { stopTimerForSignOut } from '@/lib/session-timer'
 import { useTodos, dueNowCount } from '@/lib/todos'
 import FeedbackButton from '@/components/FeedbackButton'
@@ -172,6 +172,17 @@ export default function DashboardLayout({ children, profile }) {
   const todoCount = dueNowCount(todos)
   const router = useRouter()
   const supabase = createClient()
+
+  // A test you are in the middle of is where you are: leaving it some other
+  // way than Leave or Finish (the back button, closing the app, a link) brings
+  // you straight back to it (lib/quiz-resume.js). Syllabi is the one place
+  // that opens beside a test, in its own tab.
+  useEffect(() => {
+    if (!profile?.id || pathname.startsWith('/dashboard/syllabi')) return
+    const open = readOpenQuiz(profile.id)
+    if (open?.href && open.href !== window.location.pathname + window.location.search) router.replace(open.href)
+  }, [profile?.id, pathname, router])
+
   // Which account this actually is. It lives on the auth user rather than the
   // profile row, and it is the only thing that distinguishes two accounts with
   // the same name on the same device.
@@ -572,7 +583,7 @@ export default function DashboardLayout({ children, profile }) {
     <SyllabiProvider profile={profile}>
     <div className="flex min-h-screen flex-col bg-[var(--bg)] md:flex-row">
       {/* Mobile bar */}
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 md:hidden">
+      <header className="app-chrome sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 md:hidden">
         {/* The drawer slides in from the left, so the button that opens it
             belongs on the left. It sat on the right, which meant reaching
             across the screen to open a panel that appeared under your thumb. */}
@@ -627,7 +638,7 @@ export default function DashboardLayout({ children, profile }) {
           hovering it widens over the page instead of pushing it, and pinned
           it takes its full width. */}
       <div
-        className="hidden shrink-0 transition-[width] duration-200 ease-out md:block"
+        className="app-chrome hidden shrink-0 transition-[width] duration-200 ease-out md:block"
         style={{ width: pinned ? 248 : 64 }}
         aria-hidden="true"
       />
@@ -638,7 +649,7 @@ export default function DashboardLayout({ children, profile }) {
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) hoverTo(false)
         }}
-        className="fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-[width,box-shadow] duration-200 md:flex"
+        className="app-chrome fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-[width,box-shadow] duration-200 md:flex"
         style={{
           width: expanded ? 248 : 64,
           transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -671,16 +682,19 @@ export default function DashboardLayout({ children, profile }) {
       </main>
 
       {/* Follows you out of the study plan so a running session stays visible. */}
-      <TimerPill />
-
-      {/* A test left part-way, one tap back to it (lib/quiz-resume.js). */}
-      <ResumeQuizPill userId={profile?.id} />
+      <div className="app-chrome">
+        <TimerPill />
+      </div>
 
       {/* On every signed-in page, because the page somebody is looking at when
           something goes wrong is the page they should be able to say so from. */}
       {/* Syllabi has its own buttons in that corner. */}
       {/* The map has its own controls in that corner too. */}
-      {!pathname.startsWith('/dashboard/syllabi') && pathname !== '/dashboard/map' && <FeedbackButton />}
+      {!pathname.startsWith('/dashboard/syllabi') && pathname !== '/dashboard/map' && (
+        <div className="app-chrome">
+          <FeedbackButton />
+        </div>
+      )}
     </div>
     </SyllabiProvider>
   )
