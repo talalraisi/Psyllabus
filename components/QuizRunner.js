@@ -18,6 +18,7 @@ import QuestionFigure from '@/components/QuestionFigure'
 import QuestionStimulus from '@/components/QuestionStimulus'
 import ReportQuestion from '@/components/ReportQuestion'
 import { EmptyState, SkeletonQuiz } from '@/components/PageShell'
+import { fetchAll } from '@/lib/fetch-all'
 import { IconCheck, IconClose } from '@/components/Icons'
 import { gradeAnswer, feedbackFor } from '@/lib/grading'
 import { createClient } from '@/lib/supabase'
@@ -275,18 +276,23 @@ export default function QuizRunner({
       const curriculum = profileRow?.curriculum || 'IB'
       setCurriculumId(curriculum)
 
-      let query = supabase
-        .from('questions')
-        .select('*')
-        .eq('subject', subject)
-        .eq('verified', true)
+      // Choose from the whole bank, not the first 1,000 rows the API sends:
+      // only what choosing needs comes back here, and the chosen questions
+      // are fetched in full once they are picked.
+      const build = () => {
+        let query = supabase
+          .from('questions')
+          .select('id, subject, topic, subtopic, difficulty, question_type')
+          .eq('subject', subject)
+          .eq('verified', true)
+        if (mode === 'subtopic') query = query.eq('subtopic', subtopic)
+        else if (mode === 'topic') query = query.eq('topic', topic)
+        else if (mode === 'custom' && subtopics?.length) query = query.in('subtopic', subtopics)
+        else if (mode === 'custom' && topics?.length) query = query.in('topic', topics)
+        return query
+      }
 
-      if (mode === 'subtopic') query = query.eq('subtopic', subtopic)
-      else if (mode === 'topic') query = query.eq('topic', topic)
-      else if (mode === 'custom' && subtopics?.length) query = query.in('subtopic', subtopics)
-      else if (mode === 'custom' && topics?.length) query = query.in('topic', topics)
-
-      const { data: questionRows } = await query
+      const { data: questionRows } = await fetchAll(build)
 
       if (!questionRows?.length) {
         setEmptyMessage('We are still building the question bank for this area. Check back soon.')
@@ -383,14 +389,13 @@ export default function QuizRunner({
 
       // Serve unseen questions first so repeats only happen once this pool is
       // exhausted. Falls back to seen ones (oldest-seen first) to fill the paper.
-      const { data: seenRows } = await supabase
-        .from('question_responses')
-        .select('question_id, created_at')
-        .in(
-          'question_id',
-          questionRowsFiltered.slice(0, 1000).map((q) => q.id)
-        )
-        .order('created_at', { ascending: false })
+      // Every answer you have given (a few hundred at most, and only yours are
+      // readable), rather than a lookup on a pool that can run to thousands.
+      const { data: seenRows } = await fetchAll(
+        () => supabase.from('question_responses').select('question_id, created_at'),
+        { order: 'id' }
+      )
+      seenRows?.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
 
       const lastSeenAt = new Map()
       for (const r of seenRows || []) {
@@ -402,7 +407,13 @@ export default function QuizRunner({
         .filter((q) => lastSeenAt.has(q.id))
         .sort((a, b) => new Date(lastSeenAt.get(a.id)) - new Date(lastSeenAt.get(b.id)))
 
-      const drawn = [...unseen, ...seen].slice(0, target)
+      const picked = [...unseen, ...seen].slice(0, target)
+      const { data: fullRows } = await supabase
+        .from('questions')
+        .select('*')
+        .in('id', picked.map((q) => q.id))
+      const fullById = new Map((fullRows || []).map((q) => [q.id, q]))
+      const drawn = picked.map((q) => fullById.get(q.id)).filter(Boolean)
 
       // How the paper is laid out once its questions are chosen. Unseen-first
       // is how they are picked; this is the order you sit them in.
@@ -821,12 +832,14 @@ export default function QuizRunner({
       // What each subtopic's questions are worth in all, which sets its
       // Mastered line (lib/progress.js masteryTarget): a subtopic with eight
       // questions cannot ask for the points of one with forty.
-      const { data: bankRows } = await supabase
-        .from('questions')
-        .select('subject, subtopic, difficulty')
-        .eq('verified', true)
-        .in('subject', [...new Set([...meta.values()].map((m) => m.subject))])
-        .in('subtopic', touched.map((k) => k.split('|||')[1]))
+      const { data: bankRows } = await fetchAll(() =>
+        supabase
+          .from('questions')
+          .select('id, subject, subtopic, difficulty')
+          .eq('verified', true)
+          .in('subject', [...new Set([...meta.values()].map((m) => m.subject))])
+          .in('subtopic', touched.map((k) => k.split('|||')[1]))
+      )
       const available = new Map()
       for (const q of bankRows || []) {
         const key = `${q.subject}|||${q.subtopic}`

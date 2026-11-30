@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { getSyllabus } from '@/lib/cache'
+import { fetchAll } from '@/lib/fetch-all'
 import { papersFor, typesForStyle } from '@/lib/papers'
 import { IconClose, IconClock } from '@/components/Icons'
 
@@ -44,11 +45,13 @@ export default function PaperPicker({ open, onClose, subject, curriculum, backHr
     async function load() {
       const [syllabus, { data: questions }, { data: written }] = await Promise.all([
         getSyllabus(supabase, [subject]),
-        supabase
-          .from('questions')
-          .select('id, subtopic, question_type, time_budget_seconds, marks')
-          .eq('subject', subject)
-          .eq('verified', true),
+        fetchAll(() =>
+          supabase
+            .from('questions')
+            .select('id, subtopic, question_type, time_budget_seconds, marks')
+            .eq('subject', subject)
+            .eq('verified', true)
+        ),
         // Predicted papers, written in the real format. Only checked ones are readable.
         supabase.from('exam_papers').select('id, paper, version, exam_from, name, minutes, marks').eq('subject', subject).order('paper').order('version'),
       ])

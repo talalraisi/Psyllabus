@@ -111,7 +111,7 @@ export default function SyllabusPage() {
           // Only the checked ones are readable, so a subtopic without a
           // finished lesson simply has no button.
           supabase.from('lessons').select('id, subtopic').eq('subject', resolved),
-          getSubtopicCounts(supabase),
+          getSubtopicCounts(supabase, resolved),
         ])
 
       const progressMap = buildProgressMap(userProgress)

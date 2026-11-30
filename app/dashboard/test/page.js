@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { getSyllabus, getProfile } from '@/lib/cache'
+import { fetchAll } from '@/lib/fetch-all'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import DashboardLayout from '@/components/DashboardLayout'
@@ -169,11 +170,13 @@ export default function TestBuilderPage() {
       setLoadingPool(true)
       const [syllabus, { data: questions }, { data: progressRows }] = await Promise.all([
         getSyllabus(supabase, [subject]),
-        supabase
-          .from('questions')
-          .select('id, topic, subtopic, difficulty, marks, time_budget_seconds, question_type')
-          .eq('subject', subject)
-          .eq('verified', true),
+        fetchAll(() =>
+          supabase
+            .from('questions')
+            .select('id, topic, subtopic, difficulty, marks, time_budget_seconds, question_type')
+            .eq('subject', subject)
+            .eq('verified', true)
+        ),
         supabase.from('progress').select('*').eq('user_id', profile.id).eq('subject', subject),
       ])
       if (cancelled) return
