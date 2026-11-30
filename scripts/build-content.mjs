@@ -29,6 +29,7 @@
  * Options: --stage <name|all>  --direct (full price, no batch wait)
  *          --claude-cap 60  --gemini-cap 25  --audit 40  --limit <subtopics>
  *          --run <name> (a separate state file, for trial runs)
+ *          --subtopics "A|B" (only these subtopics, by name)
  */
 
 import fs from 'node:fs'
@@ -67,6 +68,8 @@ const SCALE = Number(arg('scale', 1))
 const CODES = arg('codes') ? String(arg('codes')).split(',').map((s) => s.trim()) : null
 const EXCLUDE = arg('exclude-codes') ? String(arg('exclude-codes')).split(',').map((s) => s.trim()) : null
 const LIMIT = arg('limit') ? Number(arg('limit')) : null
+// --subtopics "A|B": only these, by name (a code can cover a whole unit).
+const ONLY_SUBTOPICS = arg('subtopics') ? String(arg('subtopics')).split('|').map((s) => s.trim()) : null
 const CHUNK = { basic: 8, middle: 6, hard: 4 }
 
 const slug = String(arg('run', COURSE)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -124,6 +127,7 @@ async function plan() {
   // Sections an earlier run already built (the Physics pilot's Theme A).
   if (EXCLUDE) subtopics = subtopics.filter((s) => !EXCLUDE.includes(s.code))
   if (LIMIT) subtopics = subtopics.slice(0, LIMIT)
+  if (ONLY_SUBTOPICS) subtopics = subtopics.filter((s) => ONLY_SUBTOPICS.includes(s.subtopic))
 
   const group = groupOf(rows[0].subject)
   const siblings = {}
@@ -917,6 +921,17 @@ if (GROW && state.subtopics) {
   state.subtopics = planCounts(state.subtopics, state.group, GROW)
   save()
   log(`grow: ${before} → ${state.subtopics.reduce((a, s) => a + s.total, 0)} questions planned`)
+}
+// --rerule: questions the blind check disputed and that were dropped only
+// because Gemini had no credit left to rule on them go back to Gemini.
+if (process.argv.includes('--rerule') && state.questions) {
+  const back = state.questions.filter((x) => x.status === 'failed' && /no Gemini credit/.test(x.ruling || ''))
+  for (const x of back) {
+    x.status = 'checked'
+    delete x.ruling
+  }
+  save()
+  log(`rerule: ${back.length} disputed questions back to Gemini`)
 }
 try {
   if (STAGE === 'all') {
