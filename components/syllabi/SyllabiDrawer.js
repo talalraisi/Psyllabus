@@ -41,6 +41,8 @@ export function SyllabiProvider({ profile, children }) {
     setState({ n: count.current, ...detail, text: send ? detail.text : '', autoSend: send })
   }, [])
   const close = useCallback(() => setState(null), [])
+  // The chat this panel saved, so "Open full" opens that one, not a new one.
+  const saved = useCallback((chat) => setState((s) => (s ? { ...s, chatId: chat.id } : s)), [])
 
   // On a wide screen the panel docks to the right and the page moves over
   // for it (html.sy-docked in globals.css), so a quiz question and its
@@ -86,7 +88,7 @@ export function SyllabiProvider({ profile, children }) {
                   </p>
                 )}
               </div>
-              <Link href="/dashboard/syllabi" onClick={close} className="rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
+              <Link href={state.chatId ? `/dashboard/syllabi?chat=${state.chatId}` : '/dashboard/syllabi'} onClick={close} className="rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
                 Open full
               </Link>
               <button type="button" onClick={close} aria-label="Close Syllabi" className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
@@ -103,6 +105,7 @@ export function SyllabiProvider({ profile, children }) {
                 initialTopic={state.topic || ''}
                 initialInput={state.text || ''}
                 autoSend={Boolean(state.autoSend && state.text)}
+                onSaved={saved}
               />
             </div>
           </aside>

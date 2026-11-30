@@ -19,6 +19,7 @@ import QuestionStimulus from '@/components/QuestionStimulus'
 import ReportQuestion from '@/components/ReportQuestion'
 import { EmptyState, SkeletonQuiz } from '@/components/PageShell'
 import { fetchAll } from '@/lib/fetch-all'
+import { readOpenQuiz, saveOpenQuiz, clearOpenQuiz } from '@/lib/quiz-resume'
 import { IconCheck, IconClose } from '@/components/Icons'
 import { gradeAnswer, feedbackFor } from '@/lib/grading'
 import { createClient } from '@/lib/supabase'
@@ -233,6 +234,37 @@ export default function QuizRunner({
         return
       }
       setUserId(user.id)
+
+      // Back to a test you left part-way: the same questions, your answers,
+      // and the clock where it stopped. Paused, so it waits for you.
+      const kept = readOpenQuiz(user.id)
+      if (kept && kept.href === window.location.pathname + window.location.search && kept.questionIds?.length) {
+        const [{ data: rows }, profileRow] = await Promise.all([
+          supabase.from('questions').select('*').in('id', kept.questionIds),
+          getProfile(supabase, user.id),
+        ])
+        const byId = new Map((rows || []).map((q) => [q.id, q]))
+        const restored = kept.questionIds.map((id) => byId.get(id)).filter(Boolean)
+        if (restored.length) {
+          setCurriculumId(profileRow?.curriculum || 'IB')
+          setQuestions(restored)
+          setMistakeRowsById(kept.mistakeRowsById || {})
+          setRedemptionIds(new Set(kept.redemptionIds || []))
+          answersRef.current = kept.answers || {}
+          setAnswers(kept.answers || {})
+          setHintsShown(kept.hintsShown || {})
+          setRevealed(kept.revealed || {})
+          setCurrentIndex(Math.min(kept.currentIndex || 0, restored.length - 1))
+          questionTimesRef.current = kept.questionTimes || {}
+          timeLimitRef.current = kept.timeLimit ?? null
+          setSecondsLeft(kept.secondsLeft ?? null)
+          setWatch(kept.watch || 0)
+          lastSwitchRef.current = null
+          setPaused(true)
+          setPhase(PHASE.quiz)
+          return
+        }
+      }
 
       if (mode === 'mistakes') {
         // !inner so the subject filter can be applied to the joined question
@@ -546,7 +578,68 @@ export default function QuizRunner({
     return () => document.removeEventListener('keydown', onKey)
   })
 
+  /**
+   * Keep the test on this device as it goes (lib/quiz-resume.js), so leaving
+   * the page, or the phone closing the tab, does not lose it.
+   */
+  const snapshot = () => ({
+    href: window.location.pathname + window.location.search,
+    title: [subject, mode === 'subtopic' ? subtopic : mode === 'topic' ? topic : null].filter(Boolean).join(' · ') || 'Your test',
+    userId,
+    questionIds: questions.map((q) => q.id),
+    answers: answersRef.current,
+    hintsShown,
+    revealed,
+    currentIndex,
+    questionTimes: questionTimesRef.current,
+    timeLimit: timeLimitRef.current,
+    secondsLeft,
+    watch,
+    redemptionIds: [...redemptionIds],
+    // Without the joined question: it is read again with the rest.
+    mistakeRowsById: Object.fromEntries(Object.entries(mistakeRowsById).map(([id, r]) => [id, { ...r, questions: undefined }])),
+  })
+  const snapshotRef = useRef(snapshot)
+  const keepRef = useRef(false)
+  // Set once a test is marked or left: nothing may write it back after that.
+  const droppedRef = useRef(false)
+  const keep = phase === PHASE.quiz && Boolean(userId) && questions.length > 0 && !submitting
+  // After every render, so the handlers below always see this one.
+  useEffect(() => {
+    snapshotRef.current = snapshot
+    keepRef.current = keep
+  })
+
+  useEffect(() => {
+    if (keepRef.current && !droppedRef.current) saveOpenQuiz(snapshotRef.current())
+  }, [phase, answers, currentIndex, hintsShown, revealed, paused, leaving, secondsLeft, watch, questions])
+
+  useEffect(() => {
+    // The time on the question you were on counts up to the moment you left.
+    const flush = () => {
+      if (!keepRef.current || droppedRef.current) return
+      if (lastSwitchRef.current != null) {
+        const id = snapshotRef.current().questionIds[snapshotRef.current().currentIndex]
+        const elapsed = Math.round((Date.now() - lastSwitchRef.current) / 1000)
+        if (id) questionTimesRef.current[id] = (questionTimesRef.current[id] || 0) + elapsed
+        lastSwitchRef.current = document.visibilityState === 'hidden' ? Date.now() : null
+      }
+      saveOpenQuiz(snapshotRef.current())
+    }
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
+
   const startQuiz = () => {
+    droppedRef.current = false
     questionTimesRef.current = {}
     lastSwitchRef.current = Date.now()
     if (timed) {
@@ -581,6 +674,8 @@ export default function QuizRunner({
 
   /** Leave without marking. The time spent still counts as study. */
   const leaveQuiz = () => {
+    droppedRef.current = true
+    clearOpenQuiz()
     clock.save()
     router.push(backHref)
   }
@@ -988,6 +1083,8 @@ export default function QuizRunner({
       earned: earnedSummary,
       clearedFromBank,
     })
+    droppedRef.current = true
+    clearOpenQuiz()
     setPhase(PHASE.results)
     setSubmitting(false)
   }, [userId, submitting, questions, currentIndex, secondsLeft, mode, subject, topic, subtopic, timed, mistakeRowsById, commitTime, supabase, clock])
@@ -1002,7 +1099,9 @@ export default function QuizRunner({
   const retryWrong = useCallback(() => {
     const missed = (results?.graded || []).filter((g) => !g.correct).map((g) => g.question)
     if (!missed.length) return
+    droppedRef.current = false
     setQuestions(shuffle(missed))
+    answersRef.current = {}
     setAnswers({})
     setRevealed({})
     setResults(null)

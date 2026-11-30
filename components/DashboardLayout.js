@@ -24,6 +24,7 @@ import {
 import { planLabel, hasAllSubjects } from '@/lib/access'
 import { clearCache } from '@/lib/cache'
 import TimerPill from '@/components/TimerPill'
+import ResumeQuizPill from '@/components/ResumeQuizPill'
 import { stopTimerForSignOut } from '@/lib/session-timer'
 import { useTodos, dueNowCount } from '@/lib/todos'
 import FeedbackButton from '@/components/FeedbackButton'
@@ -671,6 +672,9 @@ export default function DashboardLayout({ children, profile }) {
 
       {/* Follows you out of the study plan so a running session stays visible. */}
       <TimerPill />
+
+      {/* A test left part-way, one tap back to it (lib/quiz-resume.js). */}
+      <ResumeQuizPill userId={profile?.id} />
 
       {/* On every signed-in page, because the page somebody is looking at when
           something goes wrong is the page they should be able to say so from. */}

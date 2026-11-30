@@ -130,21 +130,29 @@ function Syllabi() {
       setRows(syllabus || [])
       setChats(list || [])
       setFolders(folderRows || [])
-      // Carry on with the chat that was open before a refresh.
-      let openId = null
-      try {
-        openId = sessionStorage.getItem(OPEN)
-      } catch {
-        /* none */
+      // The chat asked for (?chat=, from "Open full" in the Syllabi panel),
+      // or else the one that was open before a refresh.
+      let openId = params.get('chat')
+      if (!openId) {
+        try {
+          openId = sessionStorage.getItem(OPEN)
+        } catch {
+          /* none */
+        }
       }
       if (openId && (list || []).some((c) => c.id === openId)) {
         const { data } = await supabase.from('syllabi_chats').select('id, subject, messages').eq('id', openId).maybeSingle()
-        if (data) setOpen({ n: 1, chat: data })
+        if (data) {
+          remember(data.id)
+          setOpen({ n: 1, chat: data })
+        }
       }
       setChatsLoading(false)
       setProfile(p)
     }
     load()
+    // Read once on arrival: ?chat= picks the first chat, then the page's own state takes over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, supabase])
 
   // Leaving Syllabi forgets the open chat, so coming back starts on a new
