@@ -732,7 +732,7 @@ export default function DashboardLayout({ children, profile }) {
           something goes wrong is the page they should be able to say so from. */}
       {/* Syllabi has its own buttons in that corner. */}
       {/* The map has its own controls in that corner too. */}
-      {!pathname.startsWith('/dashboard/syllabi') && pathname !== '/dashboard/map' && (
+      {!pathname.startsWith('/dashboard/syllabi') && pathname !== '/dashboard/map' && !pathname.startsWith('/dashboard/notebooks/') && (
         <div className="app-chrome">
           <FeedbackButton />
         </div>

@@ -41,7 +41,9 @@ export async function POST(request) {
         {
           model,
           max_tokens: KINDS[kind].maxTokens,
-          output_config: { format: { type: 'json_schema', schema: SCHEMAS[kind] } },
+          // Low effort, as for cards from notes: thinking counts against
+          // max_tokens, and the work is drawing out what the sources say.
+          output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMAS[kind] } },
           system: [
             { type: 'text', text: makeSystem({ curriculum: profile.curriculum, subject: notebook.subject, kind }) },
             { type: 'text', text: `<sources>\n${sourceBlock(sources)}\n</sources>`, cache_control: { type: 'ephemeral' } },

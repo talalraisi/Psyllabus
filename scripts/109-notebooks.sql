@@ -1,6 +1,6 @@
 -- Notebooks: a student's own sources (notes, PDFs, photos, links), a chat that
 -- answers only from them, and study material made from them (quizzes, cards,
--- lessons, guides, maps). Everything is the student's own: every row carries
+-- lessons, guides, maps), plus notes the student keeps (kind 'note'). Everything is the student's own: every row carries
 -- user_id and every table is readable and writable by its owner alone.
 --
 -- Sources are stored as text: a PDF or photo is read into text once, when it
@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS notebooks (
   title text NOT NULL DEFAULT 'Untitled notebook' CHECK (char_length(title) BETWEEN 1 AND 120),
   subject text CHECK (subject IS NULL OR char_length(subject) <= 120),
   chat jsonb NOT NULL DEFAULT '[]'::jsonb,
+  -- Written by Syllabi once sources are in: { summary, questions[], sources[] }.
+  overview jsonb,
+  emoji text CHECK (emoji IS NULL OR char_length(emoji) <= 16),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -85,9 +88,12 @@ CREATE TRIGGER notebook_sources_cap BEFORE INSERT ON notebook_sources
 --   notebook_read  Haiku, up to ~40 pages in, 16k tokens out
 --   notebook_ask   Haiku, up to ~45k tokens of sources in (mostly cached), 2k out
 --   notebook_make  Haiku, the same sources in, up to 8k out
+--   notebook_overview  Haiku, the same sources in, 1k out: the summary,
+--                  title and suggested questions written when sources change
 INSERT INTO ai_limits (task, per_day, per_minute, worst_cost_micro) VALUES
   ('notebook_read', 15, 4, 30000),
   ('notebook_ask', 60, 6, 10000),
-  ('notebook_make', 20, 3, 12000)
+  ('notebook_make', 20, 3, 12000),
+  ('notebook_overview', 30, 4, 8000)
 ON CONFLICT (task) DO UPDATE
   SET per_day = EXCLUDED.per_day, per_minute = EXCLUDED.per_minute, worst_cost_micro = EXCLUDED.worst_cost_micro;

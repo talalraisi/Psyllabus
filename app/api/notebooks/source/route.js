@@ -106,6 +106,7 @@ export async function POST(request) {
         {
           model,
           max_tokens: 16000,
+          output_config: { effort: 'low' },
           system: READ_INSTRUCTIONS,
           messages: [{ role: 'user', content: [block, { type: 'text', text: 'Write out this material as text.' }] }],
         },

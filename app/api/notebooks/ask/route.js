@@ -52,7 +52,8 @@ export async function POST(request) {
       .stream(
         {
           model,
-          max_tokens: 2000,
+          max_tokens: 4000,
+          output_config: { effort: 'low' },
           system: [
             { type: 'text', text: askSystem({ curriculum: profile.curriculum, subject: notebook.subject }) },
             { type: 'text', text: `<sources>\n${sourceBlock(sources)}\n</sources>`, cache_control: { type: 'ephemeral' } },

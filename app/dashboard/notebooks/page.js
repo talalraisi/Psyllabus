@@ -6,23 +6,16 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { getProfile } from '@/lib/cache'
-import { hasSyllabi, accessibleSubjects } from '@/lib/access'
+import { hasSyllabi } from '@/lib/access'
 import DashboardLayout from '@/components/DashboardLayout'
 import { Page, PageHeader, PageLoading, EmptyState } from '@/components/PageShell'
-import { IconArrowRight } from '@/components/Icons'
+import { Plus, Dots, cardHue, tint, ago } from '@/components/notebooks/ui'
 
 /**
- * Your notebooks: one per topic, chapter or anything you are revising, each
- * holding your own sources and everything Syllabi made from them.
+ * Your notebooks, newest first, with a card to start another. Starting one
+ * opens it straight away with "Add sources" up: a notebook is nothing until
+ * it has something in it, and it names itself from what you add.
  */
-
-const ago = (iso) => {
-  const d = (Date.now() - new Date(iso).getTime()) / 86400000
-  if (d < 1) return 'Today'
-  if (d < 2) return 'Yesterday'
-  if (d < 7) return `${Math.floor(d)} days ago`
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-}
 
 export default function NotebooksPage() {
   const router = useRouter()
@@ -30,10 +23,7 @@ export default function NotebooksPage() {
   const [profile, setProfile] = useState(null)
   const [notebooks, setNotebooks] = useState(null)
   const [creating, setCreating] = useState(false)
-  const [title, setTitle] = useState('')
-  const [subject, setSubject] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [menu, setMenu] = useState(null)
 
   useEffect(() => {
     ;(async () => {
@@ -44,54 +34,51 @@ export default function NotebooksPage() {
       setProfile(p)
       const { data } = await supabase
         .from('notebooks')
-        .select('id, title, subject, updated_at, notebook_sources(count), notebook_items(count)')
+        .select('id, title, emoji, updated_at, notebook_sources(count)')
         .order('updated_at', { ascending: false })
       setNotebooks(data || [])
     })()
   }, [supabase, router])
 
-  const create = async (e) => {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    document.addEventListener('click', close)
+    return () => document.removeEventListener('click', close)
+  }, [menu])
+
+  const create = async () => {
+    if (creating) return
+    setCreating(true)
     const user = await getCurrentUser(supabase)
-    const { data, error: err } = await supabase
-      .from('notebooks')
-      .insert({ user_id: user.id, title: title.trim() || 'Untitled notebook', subject: subject || null })
-      .select('id')
-      .single()
-    setBusy(false)
-    if (err) return setError('That did not save. Try again.')
-    router.push(`/dashboard/notebooks/${data.id}`)
+    const { data, error } = await supabase.from('notebooks').insert({ user_id: user.id }).select('id').single()
+    if (error) {
+      setCreating(false)
+      return window.alert('That did not save. Try again.')
+    }
+    router.push(`/dashboard/notebooks/${data.id}?add=1`)
+  }
+
+  const remove = async (n) => {
+    if (!window.confirm(`Delete "${n.title}"? Its sources and everything made from them go with it. This cannot be undone.`)) return
+    setNotebooks((list) => list.filter((x) => x.id !== n.id))
+    await supabase.from('notebooks').delete().eq('id', n.id)
   }
 
   if (!profile || !notebooks) {
     return (
       <DashboardLayout profile={null}>
-        <PageLoading title="Notebooks" />
+        <PageLoading title="Notebooks" width="wide" />
       </DashboardLayout>
     )
   }
 
-  const allowed = hasSyllabi(profile)
-  const subjects = accessibleSubjects(profile)
-
   return (
     <DashboardLayout profile={profile}>
-      <Page>
-        <PageHeader
-          title="Notebooks"
-          subtitle="Add your own notes, PDFs, photos and links. Ask about them, and turn them into quizzes, flashcards, lessons and more."
-          action={
-            allowed && !creating && (
-              <button type="button" onClick={() => setCreating(true)} className="btn btn-solid control-md">
-                New notebook
-              </button>
-            )
-          }
-        />
+      <Page width="wide">
+        <PageHeader title="Notebooks" subtitle="Your notes, PDFs and links in one place. Ask about them and turn them into quizzes, flashcards and lessons." />
 
-        {!allowed ? (
+        {!hasSyllabi(profile) ? (
           <EmptyState
             title="Notebooks come with Premium"
             description="Bring your own notes and Syllabi turns them into quizzes, flashcards and lessons, answering only from what you gave it. A school code unlocks it."
@@ -102,91 +89,60 @@ export default function NotebooksPage() {
             }
           />
         ) : (
-          <>
-            {creating && (
-              <form
-                onSubmit={create}
-                className="mb-8 flex flex-col gap-3 rounded-[16px] border p-5 sm:flex-row sm:items-end"
-                style={{ borderColor: 'var(--brand)', background: 'var(--brand-tint)' }}
+          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <li>
+              <button
+                type="button"
+                onClick={create}
+                disabled={creating}
+                className="flex aspect-[4/3.4] w-full flex-col items-center justify-center gap-3 rounded-[18px] border transition-colors hover:bg-[var(--surface-sunken)]"
+                style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
               >
-                <label className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-[12.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    Name
-                  </span>
-                  <input
-                    autoFocus
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value.slice(0, 120))}
-                    placeholder="Cell biology, chapter 2"
-                    className="control-md rounded-[10px] border px-3 text-[14px]"
-                    style={{ borderColor: 'var(--border-strong)', background: 'var(--bg)' }}
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 sm:w-56">
-                  <span className="text-[12.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    Subject (optional)
-                  </span>
-                  <select
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    className="control-md rounded-[10px] border px-2 text-[14px]"
-                    style={{ borderColor: 'var(--border-strong)', background: 'var(--bg)' }}
+                <span className="grid h-14 w-14 place-items-center rounded-full" style={{ background: 'var(--brand-tint)', color: 'var(--brand)' }}>
+                  <Plus size={24} />
+                </span>
+                <span className="text-[14.5px] font-medium">{creating ? 'Opening…' : 'Create new notebook'}</span>
+              </button>
+            </li>
+            {notebooks.map((n) => {
+              const hue = cardHue(n.id)
+              const count = n.notebook_sources?.[0]?.count ?? 0
+              return (
+                <li key={n.id} className="relative">
+                  <Link
+                    href={`/dashboard/notebooks/${n.id}`}
+                    className="flex aspect-[4/3.4] w-full flex-col rounded-[18px] p-4 transition-[filter] hover:brightness-[0.97]"
+                    style={{ background: tint(hue, 16) }}
                   >
-                    <option value="">None</option>
-                    {subjects.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setCreating(false)} className="btn btn-quiet control-md">
-                    Cancel
+                    <span className="text-[30px] leading-none">{n.emoji || '📓'}</span>
+                    <span className="mt-auto line-clamp-3 text-[16px] font-semibold leading-snug tracking-[-0.01em]">{n.title}</span>
+                    <span className="mt-1.5 text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      {ago(n.updated_at)} · {count} source{count === 1 ? '' : 's'}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Options for ${n.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setMenu(menu === n.id ? null : n.id)
+                    }}
+                    className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-[var(--surface)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Dots />
                   </button>
-                  <button type="submit" disabled={busy} className="btn btn-solid control-md">
-                    {busy ? 'Creating…' : 'Create'}
-                  </button>
-                </div>
-                {error && <p className="text-[13px] text-[var(--status-weak)]">{error}</p>}
-              </form>
-            )}
-
-            {notebooks.length === 0 && !creating ? (
-              <EmptyState
-                title="Start your first notebook"
-                description="One notebook per topic works well. Add your class notes or a textbook chapter, then ask questions or make a quiz from it."
-                action={
-                  <button type="button" onClick={() => setCreating(true)} className="btn btn-solid control-md">
-                    New notebook
-                  </button>
-                }
-              />
-            ) : (
-              <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {notebooks.map((n) => (
-                  <li key={n.id}>
-                    <Link
-                      href={`/dashboard/notebooks/${n.id}`}
-                      className="elev lift group flex h-full flex-col rounded-[14px] border p-5"
-                      style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
-                    >
-                      <span className="text-[11.5px] font-medium" style={{ color: 'var(--text-faint)' }}>
-                        {n.subject || 'Notebook'}
-                      </span>
-                      <span className="mt-1.5 flex items-center gap-1 text-[15px] font-semibold tracking-[-0.01em]">
-                        {n.title}
-                        <IconArrowRight width={13} height={13} className="-translate-x-1 opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-x-0 group-hover:opacity-100" />
-                      </span>
-                      <span className="mt-auto pt-4 text-[12px] tabular-nums" style={{ color: 'var(--text-faint)' }}>
-                        {n.notebook_sources?.[0]?.count ?? 0} sources · {n.notebook_items?.[0]?.count ?? 0} made · {ago(n.updated_at)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+                  {menu === n.id && (
+                    <div className="absolute right-2 top-11 z-10 min-w-[140px] rounded-[12px] border p-1 shadow-[var(--shadow-raised)]" style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}>
+                      <button type="button" onClick={() => remove(n)} className="w-full rounded-[8px] px-3 py-2 text-left text-[13px] hover:bg-[var(--surface-sunken)]">
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         )}
       </Page>
     </DashboardLayout>
