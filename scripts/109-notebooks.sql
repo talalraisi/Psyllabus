@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS notebooks (
   -- Written by Syllabi once sources are in: { summary, questions[], sources[] }.
   overview jsonb,
   emoji text CHECK (emoji IS NULL OR char_length(emoji) <= 16),
+  -- A notebook starts as the open workspace and joins the list when saved.
+  saved boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -43,7 +45,7 @@ CREATE TABLE IF NOT EXISTS notebook_items (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS notebooks_user_idx ON notebooks (user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS notebooks_user_idx ON notebooks (user_id, saved, updated_at DESC);
 CREATE INDEX IF NOT EXISTS notebook_sources_nb_idx ON notebook_sources (notebook_id, created_at);
 CREATE INDEX IF NOT EXISTS notebook_items_nb_idx ON notebook_items (notebook_id, created_at DESC);
 

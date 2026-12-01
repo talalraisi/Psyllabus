@@ -2,55 +2,64 @@
 
 import { useEffect, useState } from 'react'
 import { Rich } from '@/components/notebooks/ItemViews'
-import { Plus, Back, PanelLeft, SourceIcon } from '@/components/notebooks/ui'
+import { Plus, Back, SourceIcon } from '@/components/notebooks/ui'
 
 /**
- * The sources, each with a tick that decides whether Syllabi uses it, and
- * "Select all" above them. Opening a source shows its text in the panel.
- * Folded, the panel is a rail with the add button and the source icons.
+ * The sources. A round tick on each says whether Syllabi uses it; "Use all"
+ * and "Use none" set them together. Opening a source reads it in place.
+ * Folded on a computer, it is a narrow strip of the source icons.
  */
 
-const KIND_LABEL = { pdf: 'PDF', image: 'Photo', text: 'Text file', paste: 'Pasted text', link: 'Web page' }
+export const KIND_LABEL = { pdf: 'PDF', image: 'Photo of notes', text: 'Text file', paste: 'Pasted notes', link: 'Web page' }
 
-export const panelStyle = { borderColor: 'var(--border)', background: 'var(--surface)' }
-
-export function PanelHead({ title, onFold, foldIcon, children }) {
+/** A column's label, in the app's small capitals, with whatever sits beside it. */
+export function PanelHead({ title, children }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4" style={{ borderColor: 'var(--border)' }}>
-      <h2 className="flex-1 text-[14px] font-semibold">{title}</h2>
+    <div className="flex h-11 shrink-0 items-center gap-2 px-4">
+      <h2 className="flex-1 text-[10.5px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
+        {title}
+      </h2>
       {children}
-      {onFold && (
-        <button type="button" onClick={onFold} aria-label={`Fold ${title}`} className="hidden h-8 w-8 place-items-center rounded-[8px] transition-colors hover:bg-[var(--surface-sunken)] lg:grid" style={{ color: 'var(--text-muted)' }}>
-          {foldIcon}
-        </button>
-      )}
     </div>
   )
 }
 
-function Tick({ on, onChange, label }) {
+/** On or off, as a filled ring: what Syllabi reads. */
+export function Toggle({ on, onChange, label }) {
   return (
-    <input type="checkbox" checked={on} onChange={onChange} aria-label={label} className="h-4 w-4 shrink-0 cursor-pointer rounded accent-[var(--brand)]" />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onChange}
+      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors"
+      style={{ borderColor: on ? 'var(--brand)' : 'var(--border-strong)', background: on ? 'var(--brand)' : 'transparent' }}
+    >
+      {on && (
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      )}
+    </button>
   )
 }
 
 export default function SourcesPanel({ supabase, sources, folded, onFold, onAdd, onEnable, onRemove, openId, onOpen }) {
   const open = sources.find((s) => s.id === openId)
   const allOn = sources.length > 0 && sources.every((s) => s.enabled)
+  const used = sources.filter((s) => s.enabled).length
 
   if (folded) {
     return (
-      <section className="hidden w-full flex-col items-center gap-2 rounded-[18px] border py-3 lg:flex" style={panelStyle} aria-label="Sources">
-        <button type="button" onClick={onFold} aria-label="Open sources" className="grid h-9 w-9 place-items-center rounded-[9px] hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
-          <PanelLeft />
-        </button>
-        <button type="button" onClick={onAdd} aria-label="Add sources" className="grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--brand)' }}>
-          <Plus />
+      <section className="flex w-full flex-col items-center gap-1.5 py-3" aria-label="Sources">
+        <button type="button" onClick={onFold} title="Show sources" className="mb-1 grid h-9 w-9 place-items-center rounded-[10px] text-[11px] font-semibold tabular-nums hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--brand)' }}>
+          {used}/{sources.length}
         </button>
         {sources.map((s) => (
-          <span key={s.id} title={s.name} className="grid h-8 w-8 place-items-center" style={{ color: s.enabled ? 'var(--text-muted)' : 'var(--text-faint)', opacity: s.enabled ? 1 : 0.5 }}>
+          <button key={s.id} type="button" onClick={onFold} title={s.name} className="grid h-8 w-8 place-items-center rounded-[8px] hover:bg-[var(--surface-sunken)]" style={{ color: s.enabled ? 'var(--brand)' : 'var(--text-faint)' }}>
             <SourceIcon kind={s.kind} size={15} />
-          </span>
+          </button>
         ))}
       </section>
     )
@@ -59,44 +68,62 @@ export default function SourcesPanel({ supabase, sources, folded, onFold, onAdd,
   if (open) return <SourceView supabase={supabase} source={open} onBack={() => onOpen(null)} />
 
   return (
-    <section className="flex min-h-0 w-full min-w-0 flex-col rounded-[18px] border" style={panelStyle} aria-label="Sources">
-      <PanelHead title="Sources" onFold={onFold} foldIcon={<PanelLeft />} />
-      <div className="px-3 pt-3">
-        <button type="button" onClick={onAdd} className="flex h-10 w-full items-center justify-center gap-2 rounded-full border text-[13.5px] font-medium transition-colors hover:bg-[var(--surface-sunken)]" style={{ borderColor: 'var(--border-strong)' }}>
-          <Plus />
-          Add sources
+    <section className="flex min-h-0 w-full min-w-0 flex-col" aria-label="Sources">
+      <PanelHead title="Sources">
+        {onFold && (
+          <button type="button" onClick={onFold} className="hidden rounded-[8px] px-2 py-1 text-[12px] font-medium hover:bg-[var(--surface-sunken)] lg:block" style={{ color: 'var(--text-faint)' }}>
+            Hide
+          </button>
+        )}
+        <button type="button" onClick={onAdd} className="btn btn-outline control-sm gap-1.5">
+          <Plus size={14} />
+          Add
         </button>
-      </div>
+      </PanelHead>
 
       {sources.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <span className="grid h-11 w-11 place-items-center rounded-full" style={{ background: 'var(--surface-sunken)', color: 'var(--text-faint)' }}>
-            <SourceIcon kind="pdf" size={20} />
+        <button
+          type="button"
+          onClick={onAdd}
+          className="mx-4 mt-1 flex flex-col items-start rounded-[14px] border border-dashed px-4 py-5 text-left transition-colors hover:bg-[var(--surface-sunken)]"
+          style={{ borderColor: 'var(--border-strong)' }}
+        >
+          <span className="text-[13.5px] font-semibold">Start with your own material</span>
+          <span className="mt-1 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            Class notes, a textbook chapter as a PDF, photos of your exercise book, or a revision website.
           </span>
-          <p className="mt-3 text-[13.5px] font-medium">Your sources will show here</p>
-          <p className="mt-1 text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-            Add notes, PDFs, photos of notes or a web page.
-          </p>
-        </div>
+          <span className="mt-3 text-[12.5px] font-semibold" style={{ color: 'var(--brand)' }}>
+            Add a source
+          </span>
+        </button>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-2">
-          <label className="flex cursor-pointer items-center gap-2 rounded-[10px] px-2 py-2 text-[12.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-            <span className="flex-1">Select all sources</span>
-            <Tick on={allOn} onChange={() => onEnable(sources.map((s) => s.id), !allOn)} label="Select all sources" />
-          </label>
-          <ul className="flex flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          <div className="flex items-center gap-2 px-2 pb-1.5 text-[12px]">
+            <span className="tabular-nums" style={{ color: 'var(--text-faint)' }}>
+              {used} of {sources.length} in use ·
+            </span>
+            <button type="button" onClick={() => onEnable(sources.map((s) => s.id), !allOn)} className="font-medium hover:underline" style={{ color: 'var(--text-muted)' }}>
+              {allOn ? 'Use none' : 'Use all'}
+            </button>
+          </div>
+          <ul className="flex flex-col gap-0.5">
             {sources.map((s) => (
-              <li key={s.id} className="group flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors hover:bg-[var(--surface-sunken)]">
-                <span style={{ color: s.enabled ? 'var(--brand)' : 'var(--text-faint)' }}>
-                  <SourceIcon kind={s.kind} />
+              <li key={s.id} className="group flex items-start gap-2.5 rounded-[10px] px-2 py-2 transition-colors hover:bg-[var(--surface-sunken)]">
+                <span className="pt-0.5">
+                  <Toggle on={s.enabled} onChange={() => onEnable([s.id], !s.enabled)} label={`Use ${s.name}`} />
                 </span>
-                <button type="button" onClick={() => onOpen(s.id)} title={s.name} className="min-w-0 flex-1 truncate text-left text-[13.5px]" style={{ color: s.enabled ? 'var(--text)' : 'var(--text-faint)' }}>
-                  {s.name}
+                <button type="button" onClick={() => onOpen(s.id)} title={s.name} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-[13.5px] font-medium" style={{ color: s.enabled ? 'var(--text)' : 'var(--text-faint)' }}>
+                    {s.name}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-faint)' }}>
+                    <SourceIcon kind={s.kind} size={12} />
+                    {KIND_LABEL[s.kind]}
+                  </span>
                 </button>
                 <button type="button" onClick={() => onRemove(s)} aria-label={`Remove ${s.name}`} className="shrink-0 rounded px-1 text-[16px] leading-none opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100" style={{ color: 'var(--text-faint)' }}>
                   ×
                 </button>
-                <Tick on={s.enabled} onChange={() => onEnable([s.id], !s.enabled)} label={`Use ${s.name}`} />
               </li>
             ))}
           </ul>
@@ -122,26 +149,24 @@ function SourceView({ supabase, source, onBack }) {
   }, [supabase, source.id])
 
   return (
-    <section className="flex min-h-0 w-full min-w-0 flex-col rounded-[18px] border" style={panelStyle} aria-label={source.name}>
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2" style={{ borderColor: 'var(--border)' }}>
-        <button type="button" onClick={onBack} aria-label="Back to sources" className="grid h-8 w-8 place-items-center rounded-full hover:bg-[var(--surface-sunken)]">
-          <Back />
+    <section className="flex min-h-0 w-full min-w-0 flex-col" aria-label={source.name}>
+      <div className="flex h-11 shrink-0 items-center gap-1 px-2">
+        <button type="button" onClick={onBack} className="flex h-8 items-center gap-1 rounded-[8px] px-2 text-[12.5px] font-medium hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
+          <Back size={14} />
+          All sources
         </button>
-        <span className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-          Sources
-        </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        <p className="text-[11.5px] font-medium" style={{ color: 'var(--text-faint)' }}>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
           {KIND_LABEL[source.kind]}
         </p>
-        <h3 className="mt-0.5 text-[16px] font-semibold leading-snug">{source.name}</h3>
+        <h3 className="mt-1 text-[16px] font-semibold leading-snug">{source.name}</h3>
         {source.url && (
           <a href={source.url} target="_blank" rel="noreferrer noopener" className="mt-1 block truncate text-[12.5px] text-[var(--brand)] hover:underline">
             {source.url}
           </a>
         )}
-        <div className="mt-4 text-[13.5px] leading-relaxed" style={{ color: 'var(--text-body)' }}>
+        <div className="mt-4 border-t pt-4 text-[13.5px] leading-relaxed" style={{ borderColor: 'var(--border)', color: 'var(--text-body)' }}>
           {text === null ? 'Opening…' : <Rich text={text} />}
         </div>
       </div>

@@ -9,6 +9,7 @@
  *   ?add=1                                   the Add sources dialog
  *   ?empty=1                                 a new notebook with nothing in it
  *   ?fold=1                                  both sides folded
+ *   ?nolist=1                                without the notebook list
  */
 
 import { Suspense, useState } from 'react'
@@ -18,7 +19,7 @@ import SourcesPanel from '@/components/notebooks/SourcesPanel'
 import ChatPanel from '@/components/notebooks/ChatPanel'
 import ToolsPanel from '@/components/notebooks/ToolsPanel'
 import AddSources from '@/components/notebooks/AddSources'
-import { Back } from '@/components/notebooks/ui'
+import { NotebookList } from '@/components/notebooks/Workspace'
 
 const ENABLED = process.env.NODE_ENV !== 'production'
 const PROFILE = { id: 'preview', full_name: 'Sample Student', curriculum: 'IB', plan: 'premium', is_admin: true, subjects: ['Biology HL'] }
@@ -45,6 +46,10 @@ const NOTEBOOK = {
     { role: 'assistant', text: 'Because **chlorophyll** absorbs red and blue light most strongly and reflects green [2].', cites: CITES },
   ],
 }
+const LIST = [
+  { id: 'b2', title: 'Macbeth: themes and quotes', saved: true, updated_at: new Date(Date.now() - 864e5).toISOString(), notebook_sources: [{ count: 4 }] },
+  { id: 'c3', title: 'Calculus: integration by parts', saved: true, updated_at: new Date(Date.now() - 3 * 864e5).toISOString(), notebook_sources: [{ count: 2 }] },
+]
 const ITEMS = [
   { id: 'i1', kind: 'quiz', title: 'Photosynthesis quiz', created_at: now, content: { sources: CITES, questions: [{ type: 'mcq', question: 'Where do the light-dependent reactions happen?', options: ['Stroma', 'Thylakoid membranes', 'Cytoplasm', 'Mitochondria'], answer: 'Thylakoid membranes', explanation: 'Light energy is absorbed by chlorophyll in the thylakoid membranes [1].', source: 1 }] } },
   { id: 'i2', kind: 'cards', title: 'Photosynthesis key facts', created_at: now, content: { sources: CITES, cards: [{ front: 'What does RuBisCO do?', back: 'Fixes CO2 onto RuBP in the Calvin cycle.', source: 1 }, { front: 'Products of photolysis?', back: 'Oxygen, protons and electrons.', source: 1 }] } },
@@ -68,28 +73,33 @@ function Preview() {
     throw new Error('Preview only: nothing is sent.')
   }
   const itemOpen = items.find((i) => i.id === open)
-  const w = (k) => (folded[k] ? '56px' : k === 'tools' && itemOpen ? 'min(600px, 46%)' : k === 'tools' ? '330px' : '300px')
+  const w = (k) => (folded[k] || (k === 'sources' && itemOpen) ? '56px' : k === 'tools' ? (itemOpen ? 'min(580px, 50%)' : '310px') : '280px')
   const on = sources.filter((s) => s.enabled).length
 
   return (
     <DashboardLayout profile={PROFILE}>
-      <div className="flex h-[calc(100dvh-3.5rem)] flex-col px-3 pb-3 pt-3 md:h-dvh md:px-4 md:pb-4">
-        <header className="mb-3 flex min-h-[40px] items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center" style={{ color: 'var(--text-muted)' }}>
-            <Back />
-          </span>
-          <span className="text-[22px] leading-none">{notebook.emoji || '📓'}</span>
-          <span className="min-w-0 truncate px-2 text-[19px] font-semibold tracking-[-0.02em]">{notebook.title}</span>
+      <div className="flex h-[calc(100dvh-3.5rem)] flex-col gap-3 p-3 md:h-dvh md:p-4">
+        <header className="flex min-h-[40px] items-center gap-2">
+          <span className="btn btn-outline control-sm">Notebooks <span style={{ color: 'var(--text-faint)' }}>2</span></span>
+          <span className="min-w-0 truncate px-2 text-[17px] font-semibold tracking-[-0.015em]">{empty ? 'New notebook' : notebook.title}</span>
+          {!empty && <span className="text-[12px] font-medium" style={{ color: 'var(--brand)' }}>Saved</span>}
         </header>
         <div className="flex min-h-0 flex-1 gap-3">
-          <div className="hidden min-h-0 shrink-0 lg:flex" style={{ width: w('sources') }}>
-            <SourcesPanel supabase={null} sources={sources} folded={folded.sources} onFold={() => setFolded((f) => ({ ...f, sources: !f.sources }))} onAdd={() => setAdding(true)} onEnable={(ids, en) => setSources((l) => l.map((s) => (ids.includes(s.id) ? { ...s, enabled: en } : s)))} onRemove={() => {}} openId={openSource} onOpen={setOpenSource} />
-          </div>
-          <div className="flex min-h-0 min-w-0 flex-1">
-            <ChatPanel notebook={notebook} setNotebook={setNotebook} sourceCount={on} hasSources={sources.length > 0} writing={false} post={post} onAdd={() => setAdding(true)} onCite={setOpenSource} onSaveNote={async () => null} onClear={async () => {}} />
-          </div>
-          <div className="hidden min-h-0 shrink-0 lg:flex" style={{ width: w('tools') }}>
-            <ToolsPanel items={items} ready={on > 0} folded={folded.tools} onFold={() => setFolded((f) => ({ ...f, tools: !f.tools }))} post={post} onMade={() => {}} open={itemOpen} onOpen={(i) => setOpen(i.id)} onClose={() => setOpen(null)} onDelete={(i) => setItems((l) => l.filter((x) => x.id !== i.id))} onUpdate={() => {}} onNewNote={() => {}} onCite={setOpenSource} onAddToDeck={async () => true} />
+          {!params.has('nolist') && (
+            <aside className="hidden w-[232px] shrink-0 flex-col rounded-[16px] border lg:flex" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+              <NotebookList list={empty ? LIST : [{ id: 'nb', title: notebook.title, saved: true, updated_at: now, notebook_sources: [{ count: sources.length }] }, ...LIST]} currentId="nb" onOpen={() => {}} onNew={() => {}} onDelete={() => {}} />
+            </aside>
+          )}
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[16px] border" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+            <div className="hidden min-h-0 shrink-0 border-r lg:flex" style={{ width: w('sources'), borderColor: 'var(--border)' }}>
+              <SourcesPanel supabase={null} sources={sources} folded={folded.sources || !!itemOpen} onFold={() => setFolded((f) => ({ ...f, sources: !f.sources }))} onAdd={() => setAdding(true)} onEnable={(ids, en) => setSources((l) => l.map((s) => (ids.includes(s.id) ? { ...s, enabled: en } : s)))} onRemove={() => {}} openId={openSource} onOpen={setOpenSource} />
+            </div>
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <ChatPanel notebook={notebook} setNotebook={setNotebook} sourceCount={on} hasSources={sources.length > 0} writing={false} post={post} onAdd={() => setAdding(true)} onCite={setOpenSource} onSaveNote={async () => null} onClear={async () => {}} />
+            </div>
+            <div className="hidden min-h-0 shrink-0 border-l lg:flex" style={{ width: w('tools'), borderColor: 'var(--border)' }}>
+              <ToolsPanel items={items} ready={on > 0} folded={folded.tools} onFold={() => setFolded((f) => ({ ...f, tools: !f.tools }))} post={post} onMade={() => {}} open={itemOpen} onOpen={(i) => setOpen(i.id)} onClose={() => setOpen(null)} onDelete={(i) => setItems((l) => l.filter((x) => x.id !== i.id))} onUpdate={() => {}} onNewNote={() => {}} onCite={setOpenSource} onAddToDeck={async () => true} />
+            </div>
           </div>
         </div>
       </div>
