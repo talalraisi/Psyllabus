@@ -11,7 +11,7 @@ function Privacy() {
   return (
     <LegalDoc
       titles={{ en: 'Privacy Policy', ar: 'سياسة الخصوصية' }}
-      updated={{ en: '20 October 2026', ar: '٢٠ أكتوبر ٢٠٢٦' }}
+      updated={{ en: '30 November 2026', ar: '٣٠ نوفمبر ٢٠٢٦' }}
       lang={lang}
       setLang={setLang}
     >
@@ -101,6 +101,16 @@ function Privacy() {
           </li>
           <li>
             {ar
+              ? 'إعدادات التذكير: هل تريد تذكيرات بالبريد الإلكتروني أو بالإشعارات، وفي أي وقت. إذا فعّلت الإشعارات على جهاز، نحفظ عنوان الإشعارات الذي يعطيه متصفحك لذلك الجهاز. ونسجّل نوع كل تذكير ووقت إرساله، حتى لا نرسل أكثر من تذكير واحد في اليوم ونتوقف إذا تجاهلتها. يمكنك إيقاف كل نوع من صفحة حسابك أو من رابط إلغاء الاشتراك في أي رسالة.'
+              : 'Your reminder settings: whether you want reminders by email or as notifications, and at what time. If you turn on notifications on a device, we keep the notification address your browser gives us for that device. We log the kind of each reminder and when it was sent, so we never send more than one a day and stop if you ignore them. You can turn each kind off on your profile page, or with the unsubscribe link in any email.'}
+          </li>
+          <li>
+            {ar
+              ? 'إذا اشتريت خطة مدفوعة: يستلم Lemon Squeezy الدفع بصفته البائع المسجّل، ولا تصل إلينا بيانات بطاقتك أبداً. نحتفظ فقط بخطتك، ودورة الفوترة، وحالة الاشتراك، وتاريخ التجديد أو الانتهاء، ورقمي العميل والاشتراك لدى Lemon Squeezy، لنفتح لك ما دفعت مقابله.'
+              : 'If you buy a paid plan: Lemon Squeezy takes the payment as the seller of record, and your card details never reach us. We keep only your plan, billing cycle, subscription status, renewal or end date, and Lemon Squeezy’s customer and subscription numbers, so we can unlock what you paid for.'}
+          </li>
+          <li>
+            {ar
               ? 'صورة الملف الشخصي، فقط إذا اخترت رفعها، وتظهر لك وحدك.'
               : 'A profile photo, only if you choose to upload one. It is shown only to you.'}
           </li>
@@ -110,8 +120,8 @@ function Privacy() {
       <Clause n="3" title={ar ? 'ما لا نجمعه' : 'What we do not collect'}>
         <p>
           {ar
-            ? 'لا نجمع بيانات صحية أو حيوية أو مالية، ولا بيانات الموقع الجغرافي، ولا أي بيانات تتعلق بالعرق أو الدين أو الآراء السياسية أو أي فئة أخرى من البيانات الحساسة.'
-            : 'We do not collect health data, biometric data, financial data, location data, or anything relating to race, religion, political opinion or any other special category.'}
+            ? 'لا نجمع بيانات صحية أو حيوية، ولا بيانات البطاقات أو الحسابات المصرفية، ولا بيانات الموقع الجغرافي، ولا أي بيانات تتعلق بالعرق أو الدين أو الآراء السياسية أو أي فئة أخرى من البيانات الحساسة.'
+            : 'We do not collect health data, biometric data, card or bank details, location data, or anything relating to race, religion, political opinion or any other special category.'}
         </p>
         <p>
           {ar
@@ -151,8 +161,8 @@ function Privacy() {
           {OPERATOR.processors.map((p) => (
             <li key={p.name}>
               <strong>{p.name}</strong>
-              {': '}
-              {p.role}. {p.region}.
+              {ar ? '، ' : ': '}
+              {ar && p.ar ? p.ar.role : p.role}. {ar && p.ar ? p.ar.region : p.region}.
             </li>
           ))}
         </ul>
@@ -166,6 +176,11 @@ function Privacy() {
             ? 'إذا ربطت تقويمك، يجلبه خادمنا من مزوّد التقويم الخاص بك (مثل Google أو Apple أو Microsoft) باستخدام الرابط الذي أعطيتنا إياه. هذا المزوّد يحتفظ بتقويمك أصلاً، ولا نرسل إليه أي شيء عنك.'
             : 'If you connect a calendar, our server fetches it from your calendar provider (such as Google, Apple or Microsoft) using the link you gave us. That provider already holds your calendar, and we send it nothing about you.'}
         </p>
+        <p>
+          {ar
+            ? 'إذا فعّلت الإشعارات، يمر كل إشعار عبر خدمة الإشعارات التي يستخدمها متصفحك أو هاتفك (مثل Apple أو Google أو Mozilla) لتصل إلى جهازك. تحمل هذه الخدمة نص الإشعار فقط، لا بياناتك الدراسية.'
+            : 'If you turn on notifications, each one passes through the push service your browser or phone uses (such as Apple, Google or Mozilla) to reach your device. That service carries only the text of the notification, not your study data.'}
+        </p>
       </Clause>
 
       <Clause n="7" title={ar ? 'مدة الاحتفاظ' : 'How long we keep it'}>
@@ -178,6 +193,11 @@ function Privacy() {
           {ar
             ? 'التقويم المربوط نسخة عمل فقط: كل تحديث يستبدلها، ولا يُحتفظ إلا بالأسابيع الستة القادمة، وعند فصل التقويم تُحذف نسخته فوراً.'
             : 'A connected calendar is a working copy only: each refresh replaces it, only the next six weeks are kept, and disconnecting the calendar deletes its copy immediately.'}
+        </p>
+        <p>
+          {ar
+            ? 'إذا اشتريت خطة، يحتفظ Lemon Squeezy بسجلات الدفع الخاصة به المدة التي تفرضها عليه قوانين الضرائب، حتى بعد حذف حسابك لدينا.'
+            : 'If you bought a plan, Lemon Squeezy keeps its own payment records for as long as tax law requires it to, even after your account here is deleted.'}
         </p>
       </Clause>
 

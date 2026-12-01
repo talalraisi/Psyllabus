@@ -271,7 +271,7 @@ export default function PricingPage() {
             {SCHOOL_PLAN.blurb}
           </p>
           <Link
-            href="mailto:talalraisi1@gmail.com?subject=Project%20Syllabus%20for%20our%20school"
+            href="mailto:hello@psyllabus.app?subject=Project%20Syllabus%20for%20our%20school"
             className="btn btn-outline control-md mt-5"
           >
             {SCHOOL_PLAN.cta}

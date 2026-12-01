@@ -137,11 +137,11 @@ export default function AboutPage() {
               A student with something that would make this better, or a school wanting it for a
               year group: I would like to hear from you at{' '}
               <a
-                href="mailto:talalraisi1@gmail.com?subject=Project%20Syllabus"
+                href="mailto:hello@psyllabus.app?subject=Project%20Syllabus"
                 className="underline"
                 style={{ color: 'var(--brand)' }}
               >
-                talalraisi1@gmail.com
+                hello@psyllabus.app
               </a>
               .
             </p>
