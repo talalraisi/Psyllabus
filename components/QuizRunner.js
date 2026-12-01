@@ -20,6 +20,7 @@ import ReportQuestion from '@/components/ReportQuestion'
 import { EmptyState, SkeletonQuiz } from '@/components/PageShell'
 import { fetchAll } from '@/lib/fetch-all'
 import { readOpenQuiz, saveOpenQuiz, clearOpenQuiz } from '@/lib/quiz-resume'
+import { noteTestDone } from '@/lib/stage'
 import { IconCheck, IconClose } from '@/components/Icons'
 import { gradeAnswer, feedbackFor } from '@/lib/grading'
 import { createClient } from '@/lib/supabase'
@@ -842,6 +843,8 @@ export default function QuizRunner({
     if (attempt) {
       clock.discard()
       markStudied()
+      // What this test unlocks shows on the next page (lib/stage.js).
+      noteTestDone(userId)
     }
 
     if (attempt) {
