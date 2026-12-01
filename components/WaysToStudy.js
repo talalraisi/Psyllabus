@@ -117,9 +117,9 @@ export default function WaysToStudy({ profile, focus }) {
     },
     {
       key: 'space',
-      title: 'Study Space',
-      line: 'Upload notes, files or links. Syllabi turns them into questions, cards and notes.',
-      href: syllabi ? '/dashboard/syllabi?tab=ask' : '/dashboard/profile#unlock',
+      title: 'Notebooks',
+      line: 'Your own notes, PDFs and links, turned into quizzes, cards and lessons.',
+      href: syllabi ? '/dashboard/notebooks' : '/dashboard/profile#unlock',
       Icon: SpaceIcon,
       locked: !syllabi,
       fresh: true,

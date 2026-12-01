@@ -69,6 +69,7 @@ const NAV_GROUPS = [
         Icon: IconSubjects,
         match: (p) => p.startsWith('/dashboard/syllabus') || p === '/dashboard/subjects',
       },
+      { href: '/dashboard/notebooks', label: 'Notebooks', Icon: IconNotebook, match: (p) => p.startsWith('/dashboard/notebooks') },
       { href: '/dashboard/flashcards', label: 'Flashcards', Icon: IconCards, match: (p) => p === '/dashboard/flashcards' },
       { href: '/dashboard/test', label: 'Tests', Icon: IconTest, match: (p) => p === '/dashboard/test' || p.startsWith('/dashboard/quiz') },
       { href: '/dashboard/papers', label: 'Exam Papers', stage: STAGE.started, Icon: IconPaper, match: (p) => p === '/dashboard/papers' || p.startsWith('/dashboard/paper/') },
@@ -92,6 +93,16 @@ const NAV_GROUPS = [
     ],
   },
 ]
+
+/** A bound book with a page marker: notebooks. */
+function IconNotebook({ width = 17, height = 17, style }) {
+  return (
+    <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
+      <path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z" />
+      <path d="M9 3.5v17M12 8h4M12 11.5h4" />
+    </svg>
+  )
+}
 
 /** A ticked list: the to-do. */
 function IconTodo({ width = 17, height = 17, style }) {
