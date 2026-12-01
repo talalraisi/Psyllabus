@@ -112,7 +112,7 @@ export default function ChatPanel({ notebook, setNotebook, sourceCount, hasSourc
               <h2 className="mt-3 text-[clamp(1.35rem,2.6vw,1.75rem)] font-semibold leading-tight tracking-[-0.025em]">Your notes, turned into revision</h2>
               <ol className="mt-5 flex flex-col gap-3">
                 {[
-                  ['Add what you study from', 'notes, a PDF chapter, photos of your book, a website'],
+                  ['Add what you study from', 'notes, a PDF chapter, photos of your book, a website or a YouTube lesson'],
                   ['Ask anything about it', 'answers come only from your sources, and show which one'],
                   ['Make something to revise with', 'a quiz, flashcards, a lesson, a study guide or a mind map'],
                   ['Save it as a notebook', 'and come back to it from the list'],

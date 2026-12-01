@@ -10,7 +10,7 @@ import { Plus, Back, SourceIcon } from '@/components/notebooks/ui'
  * Folded on a computer, it is a narrow strip of the source icons.
  */
 
-export const KIND_LABEL = { pdf: 'PDF', image: 'Photo of notes', text: 'Text file', paste: 'Pasted notes', link: 'Web page' }
+export const KIND_LABEL = { pdf: 'PDF', image: 'Photo of notes', text: 'Text file', paste: 'Pasted notes', link: 'Web page', video: 'YouTube video' }
 
 /** A column's label, in the app's small capitals, with whatever sits beside it. */
 export function PanelHead({ title, children }) {
@@ -24,18 +24,20 @@ export function PanelHead({ title, children }) {
   )
 }
 
-/** On or off, as a filled ring: what Syllabi reads. */
-export function Toggle({ on, onChange, label }) {
+/** Ticked or not: whether Syllabi reads this source. */
+export function Toggle({ on, onChange, label, mixed = false }) {
   return (
     <button
       type="button"
-      role="switch"
-      aria-checked={on}
+      role="checkbox"
+      aria-checked={mixed ? 'mixed' : on}
       aria-label={label}
+      title={on ? 'Used by Syllabi. Untick to leave it out.' : 'Left out. Tick to use it.'}
       onClick={onChange}
-      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors"
-      style={{ borderColor: on ? 'var(--brand)' : 'var(--border-strong)', background: on ? 'var(--brand)' : 'transparent' }}
+      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px] transition-colors"
+      style={{ borderColor: on || mixed ? 'var(--brand)' : 'var(--text-faint)', background: on ? 'var(--brand)' : 'transparent' }}
     >
+      {mixed && !on && <span className="h-[2px] w-2 rounded-full" style={{ background: 'var(--brand)' }} />}
       {on && (
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -98,14 +100,16 @@ export default function SourcesPanel({ supabase, sources, folded, onFold, onAdd,
         </button>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          <div className="flex items-center gap-2 px-2 pb-1.5 text-[12px]">
+          <div className="flex items-center gap-2.5 border-b px-2 pb-2.5 pt-0.5 text-[12.5px]" style={{ borderColor: 'var(--border)' }}>
+            <Toggle on={allOn} mixed={used > 0 && !allOn} onChange={() => onEnable(sources.map((s) => s.id), !allOn)} label="Use every source" />
+            <span className="flex-1 font-medium">Select all</span>
             <span className="tabular-nums" style={{ color: 'var(--text-faint)' }}>
-              {used} of {sources.length} in use ·
+              {used} of {sources.length} ticked
             </span>
-            <button type="button" onClick={() => onEnable(sources.map((s) => s.id), !allOn)} className="font-medium hover:underline" style={{ color: 'var(--text-muted)' }}>
-              {allOn ? 'Use none' : 'Use all'}
-            </button>
           </div>
+          <p className="px-2 pb-1 pt-2 text-[11px]" style={{ color: 'var(--text-faint)' }}>
+            Syllabi only reads the ticked ones.
+          </p>
           <ul className="flex flex-col gap-0.5">
             {sources.map((s) => (
               <li key={s.id} className="group flex items-start gap-2.5 rounded-[10px] px-2 py-2 transition-colors hover:bg-[var(--surface-sunken)]">

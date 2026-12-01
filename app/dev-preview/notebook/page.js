@@ -28,6 +28,7 @@ const SOURCES = [
   { id: 's1', kind: 'pdf', name: 'Chapter 8 - Photosynthesis.pdf', enabled: true, created_at: now },
   { id: 's2', kind: 'image', name: 'Class notes 14 Nov.jpg', enabled: true, created_at: now },
   { id: 's3', kind: 'link', name: 'Limiting factors - BioNinja', url: 'https://ib.bioninja.com.au', enabled: false, created_at: now },
+  { id: 's4', kind: 'video', name: 'Photosynthesis explained · Crash Course', url: 'https://www.youtube.com/watch?v=x', enabled: true, created_at: now },
 ]
 const CITES = SOURCES.slice(0, 2).map((s, i) => ({ n: i + 1, id: s.id, name: s.name }))
 const NOTEBOOK = {

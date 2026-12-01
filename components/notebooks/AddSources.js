@@ -115,7 +115,7 @@ export default function AddSources({ post, count, onAdded, onClose }) {
         <div className="mt-4 flex gap-1 rounded-[12px] p-1" style={{ background: 'var(--surface-sunken)' }}>
           {[
             ['upload', 'Files', 'pdf'],
-            ['link', 'Web page', 'link'],
+            ['link', 'Link or video', 'video'],
             ['text', 'Paste', 'paste'],
           ].map(([k, label, icon]) => (
             <button
@@ -175,8 +175,8 @@ export default function AddSources({ post, count, onAdded, onClose }) {
         {mode === 'link' && (
           <div className="mt-4 flex flex-col gap-3">
             <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && /^https:\/\/\S+\.\S+/.test(url.trim()) && addLink()} placeholder="https://" inputMode="url" className="control-lg rounded-[12px] border px-4 text-[14px]" style={{ borderColor: 'var(--border-strong)', background: 'var(--bg)' }} />
-            <p className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
-              The page&apos;s text is saved as a source. Pages behind a login can&apos;t be read.
+            <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
+              A web page, or a YouTube video. Syllabi watches the video for you, so it works without captions too; it reads up to the first 40 minutes and takes about a minute. Pages behind a login can&apos;t be read.
             </p>
             <button type="button" disabled={!/^https:\/\/\S+\.\S+/.test(url.trim()) || busy} onClick={addLink} className="btn btn-solid control-md self-end disabled:opacity-40">
               {busy ? 'Adding…' : 'Add page'}
@@ -198,7 +198,7 @@ export default function AddSources({ post, count, onAdded, onClose }) {
             {queue.map((q) => (
               <li key={q.key} className="flex items-center gap-2 text-[12.5px]" style={{ color: q.state === 'reading' ? 'var(--text-muted)' : q.state === 'done' ? 'var(--brand)' : 'var(--status-weak)' }}>
                 <span className="min-w-0 truncate">
-                  {q.state === 'reading' ? `Reading ${q.name}…` : q.state === 'done' ? `Added ${q.name}` : q.state}
+                  {q.state === 'reading' ? (/youtu\.?be/.test(q.name) ? 'Watching the video… this takes about a minute' : `Reading ${q.name}…`) : q.state === 'done' ? `Added ${q.name}` : q.state}
                 </span>
               </li>
             ))}

@@ -5,6 +5,7 @@ import { pdfPages } from '@/lib/attachments'
 import { fetchPage, LinkError } from '@/lib/link-fetch'
 import { notebookRequest } from '@/lib/notebook-request'
 import { READ_INSTRUCTIONS, MAX_SOURCE_CHARS } from '@/lib/notebooks'
+import { youtubeId, videoInfo, videoNotes, VideoError, VIDEO_MODEL } from '@/lib/youtube'
 
 /**
  * Adding a source to a notebook.
@@ -13,7 +14,10 @@ import { READ_INSTRUCTIONS, MAX_SOURCE_CHARS } from '@/lib/notebooks'
  *                                  Haiku (equations as LaTeX, diagrams in a
  *                                  line, handwriting typed out)
  *   { kind: 'paste', name, text }  pasted notes or a text file, kept as is
- *   { kind: 'link', url }          a web page's readable text
+ *   { kind: 'link', url }          a web page's readable text, or for a
+ *                                  YouTube link, notes Gemini takes from
+ *                                  watching the video (lib/youtube.js), with
+ *                                  or without captions
  *
  * Only reading a file costs anything, and it is claimed against the
  * 'notebook_read' allowance (109-notebooks.sql) before a token is spent. The
@@ -63,6 +67,28 @@ export async function POST(request) {
     if (text.length < 20) return NextResponse.json({ error: 'Paste a few lines at least.' }, { status: 400 })
     if (text.length > MAX_SOURCE_CHARS) return NextResponse.json({ error: `That is over ${MAX_SOURCE_CHARS.toLocaleString()} characters. Split it into two sources.` }, { status: 413 })
     return save({ kind: 'paste', name: cleanName(body.name, text.split('\n')[0].slice(0, 60) || 'Pasted notes'), content: text })
+  }
+
+  if (body.kind === 'link' && youtubeId(body.url)) {
+    const id = youtubeId(body.url)
+    let info
+    try {
+      info = await videoInfo(id)
+    } catch (e) {
+      return NextResponse.json({ error: e.message }, { status: 422 })
+    }
+    const claimed = await claim(supabase, 'notebook_video', notebook.subject || '')
+    if (!claimed.ok) return NextResponse.json({ error: claimed.code === 'daily_limit' ? 'That is all the videos for today. Five a day, back at midnight.' : claimed.error, code: claimed.code }, { status: claimed.status })
+    try {
+      const { text, usage } = await videoNotes(id, request.signal)
+      await settle(supabase, claimed.id, VIDEO_MODEL, usage).catch(() => {})
+      const name = info.channel ? `${info.title} · ${info.channel}` : info.title
+      return save({ kind: 'video', name, url: `https://www.youtube.com/watch?v=${id}`, content: text })
+    } catch (e) {
+      // Settled at what it cost if the model ran, at nothing if it never started.
+      await settle(supabase, claimed.id, VIDEO_MODEL, e?.usage?.input_tokens ? e.usage : null).catch(() => {})
+      return NextResponse.json({ error: e instanceof VideoError ? e.message : 'The video could not be read just now.' }, { status: 422 })
+    }
   }
 
   if (body.kind === 'link') {

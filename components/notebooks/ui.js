@@ -27,6 +27,7 @@ export const SourceIcon = ({ kind, size = 16 }) => {
     pdf: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>,
     image: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m20.5 16-5-5-8 8.5" /></>,
     link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+    video: <><rect x="2.5" y="5" width="19" height="14" rx="3.5" /><path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor" /></>,
   }[kind] || <path d="M5 6h14M5 10h14M5 14h10M5 18h7" />
   return svg(size, p)
 }
