@@ -134,9 +134,18 @@ export default function PlanSettings({ profile, settings, subjects, topicsBySubj
     const week = Object.fromEntries(
       Object.entries(slots).map(([d, list]) => [d, (list || []).reduce((n, [a, b]) => n + (b - a), 0)])
     )
+    const supabase = createClient()
+    // Everything this panel does not set is kept: the timezone, the daily
+    // goal, and the study type's answers. Rebuilding from these fields alone
+    // dropped the study type, so every change to the plan asked for the quiz
+    // again. Read fresh, since the study type may have been saved meanwhile.
+    const { data: fresh } = await supabase.from('profiles').select('plan_settings').eq('id', profile.id).maybeSingle()
+    const before = fresh?.plan_settings || profile?.plan_settings || {}
     const plan_settings = {
-      // Kept from before: set by the plan page, not by anything on this panel.
-      ...(profile?.plan_settings?.tz ? { tz: profile.plan_settings.tz } : {}),
+      ...before,
+      // Changed by hand, so the plan is no longer exactly what the study type
+      // set: its card offers to apply it again, or to retake it.
+      ...(before.studyStyle ? { studyStyle: { ...before.studyStyle, applied: false } } : {}),
       slots,
       // Kept alongside, for anything that only reads minutes per day.
       week,
@@ -151,7 +160,6 @@ export default function PlanSettings({ profile, settings, subjects, topicsBySubj
       taught: Object.fromEntries(Object.entries(taught).filter(([, v]) => v.length)),
       exams: Object.fromEntries(Object.entries(exams).filter(([, v]) => /^\d{4}-\d{2}-\d{2}$/.test(v || ''))),
     }
-    const supabase = createClient()
     const { error: e } = await supabase.from('profiles').update({ plan_settings }).eq('id', profile.id)
     setSaving(false)
     if (e) {

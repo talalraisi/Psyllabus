@@ -713,10 +713,9 @@ export default function DashboardLayout({ children, profile }) {
         {children}
       </main>
 
-      {/* Follows you out of the study plan so a running session stays visible. */}
-      <div className="app-chrome">
-        <TimerPill />
-      </div>
+      {/* Follows you out of the study plan so a running session stays visible,
+          into a test too: it is not hidden with the rest of the chrome. */}
+      <TimerPill />
 
       {/* On every signed-in page, because the page somebody is looking at when
           something goes wrong is the page they should be able to say so from. */}
