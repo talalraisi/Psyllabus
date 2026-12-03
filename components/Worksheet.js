@@ -104,8 +104,7 @@ export default function Sheet({ sheet, answers, print = false, controls }) {
     <div className="ws-brand">
       <span className="ws-brand-name">
         {/* eslint-disable-next-line @next/next/no-img-element -- printed, must load with the sheet */}
-        <img src="/logo-mark.svg" alt="" className="ws-logo" />
-        Project Syllabus
+        <img src="/logo-mark.svg" alt="Project Syllabus" className="ws-logo" />
       </span>
       <span className="ws-brand-sub">Practice worksheet</span>
     </div>
@@ -227,29 +226,28 @@ export default function Sheet({ sheet, answers, print = false, controls }) {
 
 export const SHEET_CSS = `
 .ws-paper { background: #fff; color: #000; }
-.ws-sheet { --ws-green: #2e664f; --ws-tint: #e8f1ec; font-family: Arial, Helvetica, sans-serif; padding: 44px 48px; font-size: 14.5px; line-height: 1.55; color: #000; background: #fff; --text: #000; --text-body: #111; --text-muted: #444; --text-faint: #666; --surface: #fff; --surface-sunken: #f3f3f3; --bg: #fff; --border: #ccc; --border-strong: #999; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.ws-brand { display: flex; align-items: center; justify-content: space-between; border-top: 7px solid var(--ws-green); border-bottom: 1.5px solid var(--ws-green); padding: 10px 0; }
-.ws-brand-name { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; color: var(--ws-green); letter-spacing: 0.01em; }
-.ws-logo { height: 30px; width: auto; }
-.ws-brand-sub { font-size: 12px; font-weight: 700; color: var(--ws-green); text-transform: uppercase; letter-spacing: 0.1em; }
+.ws-sheet { --ws-green: #2e664f; font-family: Arial, Helvetica, sans-serif; padding: 44px 48px; font-size: 14.5px; line-height: 1.55; color: #000; background: #fff; --text: #000; --text-body: #111; --text-muted: #444; --text-faint: #666; --surface: #fff; --surface-sunken: #f3f3f3; --bg: #fff; --border: #ccc; --border-strong: #999; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ws-brand { display: flex; align-items: center; justify-content: space-between; border-top: 4px solid var(--ws-green); border-bottom: 1.5px solid #000; padding: 10px 0; }
+.ws-brand-name { display: inline-flex; align-items: center; }
+.ws-logo { height: 40px; width: auto; }
+.ws-brand-sub { font-size: 11.5px; font-weight: 700; color: #000; text-transform: uppercase; letter-spacing: 0.1em; }
 .ws-cover-title { margin: 36px 0 30px; }
 .ws-subject { font-size: 32px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
 .ws-level { margin-top: 2px; font-size: 20px; font-weight: 700; }
 .ws-paper-name { margin-top: 14px; font-size: 17px; }
-.ws-time { display: inline-block; margin-top: 18px; padding: 4px 12px; background: var(--ws-tint); border-left: 4px solid var(--ws-green); font-size: 14.5px; font-weight: 700; }
+.ws-time { margin-top: 18px; font-size: 15px; font-weight: 700; }
 .ws-boxes { display: grid; grid-template-columns: 2.2fr 1fr 1fr; gap: 10px; }
 .ws-box { border: 1.5px solid #000; height: 56px; padding: 4px 8px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
-.ws-instructions { margin-top: 30px; border: 1.5px solid var(--ws-green); }
-.ws-ins-head { padding: 7px 14px; background: var(--ws-green); color: #fff; font-size: 14.5px; font-weight: 700; }
-.ws-instructions ul { margin: 0; padding: 12px 14px 14px 32px; list-style: disc; display: flex; flex-direction: column; gap: 6px; }
-.ws-instructions li::marker { color: var(--ws-green); }
-.ws-cover-foot { margin-top: 40px; padding-top: 10px; border-top: 1.5px solid var(--ws-green); font-size: 11px; color: #333; }
+.ws-instructions { margin-top: 30px; border: 1.5px solid #000; }
+.ws-ins-head { padding: 8px 14px 0; font-size: 15px; font-weight: 700; }
+.ws-instructions ul { margin: 0; padding: 8px 14px 14px 32px; list-style: disc; display: flex; flex-direction: column; gap: 6px; }
+.ws-cover-foot { margin-top: 40px; padding-top: 10px; border-top: 1.5px solid #000; font-size: 11px; color: #333; }
 .ws-foot-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12px; font-weight: 700; color: #000; }
 .ws-code { letter-spacing: 0.06em; }
 .ws-questions { margin-top: 48px; }
 .ws-section + .ws-section { margin-top: 36px; }
-.ws-section-head { border-left: 5px solid var(--ws-green); background: var(--ws-tint); padding: 8px 12px; margin-bottom: 22px; }
-.ws-section-name { font-size: 17px; font-weight: 700; color: var(--ws-green); }
+.ws-section-head { border-bottom: 1.5px solid #000; padding-bottom: 6px; margin-bottom: 22px; }
+.ws-section-name { font-size: 17px; font-weight: 700; }
 .ws-section-line { font-size: 13px; color: #222; }
 .ws-list { display: flex; flex-direction: column; gap: 28px; }
 .ws-q { break-inside: avoid; }
@@ -264,24 +262,23 @@ export const SHEET_CSS = `
 .ws-lines span { height: 30px; border-bottom: 1.3px dotted #000; }
 .ws-marks { margin-top: 4px; text-align: right; font-weight: 700; font-size: 13.5px; }
 .ws-controls { margin-top: 6px; display: flex; gap: 8px; justify-content: flex-end; }
-.ws-end { margin-top: 40px; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ws-green); }
+.ws-end { margin-top: 40px; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
 .ws-ms { margin-top: 56px; padding-top: 36px; border-top: 2px dashed #bbb; }
 .ws-ms-title { margin: 26px 0 22px; }
-.ws-ms-word { display: inline-block; margin-top: 14px; padding: 4px 12px; background: var(--ws-green); color: #fff; font-size: 20px; font-weight: 700; }
+.ws-ms-word { margin-top: 14px; font-size: 22px; font-weight: 700; }
 .ws-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .ws-table th, .ws-table td { border: 1px solid #000; padding: 7px 9px; vertical-align: top; text-align: left; }
-.ws-table th { background: var(--ws-green); color: #fff; font-weight: 700; border-color: var(--ws-green); }
-.ws-table tbody tr:nth-child(even) td { background: #f6faf8; }
+.ws-table th { background: #e9e9e9; font-weight: 700; }
 .ws-table tr { break-inside: avoid; }
 .ws-c-q { width: 70px; text-align: center !important; font-weight: 700; }
 .ws-c-notes { width: 28%; font-size: 12.5px; }
 .ws-c-total { width: 54px; text-align: center !important; font-weight: 700; }
 .ws-ms-points { display: flex; flex-direction: column; gap: 3px; }
-.ws-tick { white-space: nowrap; font-weight: 700; color: var(--ws-green); }
+.ws-tick { white-space: nowrap; font-weight: 700; }
 .ws-print { display: none; }
 @media (max-width: 640px) { .ws-sheet { padding: 24px 18px; } .ws-boxes { grid-template-columns: 1fr 1fr; } .ws-box-wide { grid-column: span 2; } }
 @media print {
-  @page { size: A4; margin: 18mm 16mm 18mm; @top-center { content: "– " counter(page) " –"; font: 10pt Arial, sans-serif; } @bottom-right { content: "Project Syllabus"; font: 8pt Arial, sans-serif; color: #2e664f; } }
+  @page { size: A4; margin: 18mm 16mm 18mm; @top-center { content: "– " counter(page) " –"; font: 10pt Arial, sans-serif; } @bottom-right { content: "Project Syllabus"; font: 8pt Arial, sans-serif; color: #666; } }
   @page :first { @top-center { content: none; } }
   body > *:not(.ws-print) { display: none !important; }
   :root, html, body { background: #fff !important; background-color: #fff !important; color-scheme: light !important; }
