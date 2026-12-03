@@ -15,6 +15,7 @@ import { buildEffectiveProgressMap } from '@/lib/decay'
 import { IB_CORE_SUBJECTS } from '@/lib/ib-points'
 import { claimFreeSubject, switchFreeSubject } from '@/lib/free-claim'
 import { ConfirmSheet } from '@/components/flashcards/DeckDialogs'
+import { shownName } from '@/lib/course-levels'
 import {
   isSubjectLocked,
   hasAllSubjects,
@@ -153,7 +154,7 @@ export default function SubjectsPage() {
         className="elev flex flex-col rounded-[12px] border p-5"
         style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
       >
-        <h2 className="text-[15.5px] font-semibold leading-snug tracking-[-0.015em]">{subject}</h2>
+        <h2 className="text-[15.5px] font-semibold leading-snug tracking-[-0.015em]">{shownName(subject, profile)}</h2>
         <p className="mt-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
           {count} subtopic{count === 1 ? '' : 's'}
           {target ? ` · Target ${target}` : ''}

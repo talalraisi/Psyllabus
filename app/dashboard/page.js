@@ -37,8 +37,7 @@ import StudyTimer from '@/components/StudyTimer'
 import { ReminderPrompt } from '@/components/Reminders'
 import WelcomeTour, { tourDone, resetTour } from '@/components/WelcomeTour'
 import MapPreview from '@/components/map/MapPreview'
-import { useStage, rememberTests, STAGE } from '@/lib/stage'
-import { getSubtopicCounts } from '@/lib/coverage'
+import { shownName } from '@/lib/course-levels'
 
 function greeting(now) {
   const hour = now.getHours()
@@ -146,9 +145,6 @@ export default function Dashboard() {
   const [planReady, setPlanReady] = useState(false)
   const [toured, setToured] = useState(true)
   const [loading, setLoading] = useState(true)
-  // Where a new or early student's five questions come from (see `starter`).
-  const [starter, setStarter] = useState(null)
-  const { stage, tests } = useStage(profile)
 
   // Skipping the tour (inside it) puts the plan box in its place.
   useEffect(() => {
@@ -233,18 +229,7 @@ export default function Dashboard() {
       setProfile(profileData)
       const subjects = profileData.subjects || []
 
-      // Tests finished decide how much of the dashboard shows (lib/stage.js).
-      const testsDone = (attemptsResult?.data || []).length
-      rememberTests(user.id, testsDone)
-      const early = testsDone < 3 && !profileData.is_admin
-      const first = accessibleSubjects(profileData).find((x) => !IB_CORE_SUBJECTS.includes(x))
-
-      // Question counts only matter early on, for picking where the next five
-      // come from, and go out alongside the syllabus rather than after it.
-      const [syllabusRows, questionCounts] = await Promise.all([
-        getSyllabus(supabase, subjects),
-        early && first ? getSubtopicCounts(supabase, first) : null,
-      ])
+      const syllabusRows = await getSyllabus(supabase, subjects)
 
       const progressMap = buildEffectiveProgressMap(progressRows)
       const merged = (syllabusRows || []).map((row) => ({
@@ -270,32 +255,6 @@ export default function Dashboard() {
         tested: (progressRows || []).length,
       })
       setOverall(merged.length ? Math.round((mastered / merged.length) * 100) : 0)
-
-      /**
-       * The next five questions for a student just starting: the first
-       * subtopic of their first subject, in syllabus order, that has enough
-       * questions and that they have not been tested on yet. Not the whole
-       * subject: that is thousands of questions to choose from and a quiz
-       * that jumps across the course.
-       */
-      if (early && first) {
-        const rows = merged.filter((r) => r.subject === first)
-        const enough = (r) => (questionCounts?.get(`${r.subject}::${r.subtopic}`) ?? 0) >= 5
-        const pick =
-          rows.find((r) => enough(r) && r.status === 'not_started') || rows.find(enough) || null
-        setStarter(pick ? { subject: first, topic: pick.topic, subtopic: pick.subtopic } : { subject: first })
-      }
-
-      // Before a first test there is no plan to show (it waits until the
-      // third), so a new account does not wait on planning it either.
-      if (testsDone === 0 && !profileData.is_admin) {
-        setItems(merged)
-        setStudyDays([])
-        setSubjectStats(stats)
-        setNow(new Date())
-        setLoading(false)
-        return
-      }
 
       // What to do next is whatever the study plan says, planned the same
       // way and reading the same kept day (lib/plan-data.js), so the two
@@ -429,183 +388,6 @@ export default function Dashboard() {
         ? { subject: firstSubject }
         : null
 
-  /**
-   * The first two stages (lib/stage.js): one thing to do, a habit small
-   * enough to keep, and your subjects. Nothing else until it means something.
-   *
-   * Five questions a day is the whole ask at the start. It takes three
-   * minutes, it needs no plan set up first, and it fills the dashboard in
-   * from the first one. The plan, the timer, analytics and the rest arrive at
-   * the third test, by which point there is something for them to show.
-   */
-  if (stage < STAGE.full) {
-    const fresh = stage === STAGE.new
-    const left = Math.max(0, 3 - (tests ?? 0))
-    const starterHref = starter?.subtopic
-      ? `/dashboard/quiz?${new URLSearchParams({
-          subject: starter.subject,
-          mode: 'subtopic',
-          topic: starter.topic || '',
-          subtopic: starter.subtopic,
-          count: '5',
-          review: 'practice',
-          back: '/dashboard',
-        })}`
-      : startHref
-
-    return (
-      <DashboardLayout profile={profile}>
-        <Page width="wide">
-          <PageHeader
-            title={`${now ? greeting(now) : 'Hello'}, ${firstName}`}
-            subtitle={fresh ? 'Welcome to Psyllabus' : now?.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-          />
-
-          <section
-            className="elev-lg mb-8 rounded-[16px] border p-6 sm:p-7"
-            style={{ borderColor: 'var(--brand)', background: 'var(--brand-tint)' }}
-          >
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-              {fresh ? 'Start here' : 'Your daily five'}
-            </p>
-            <h2 className="mt-3 text-[clamp(1.35rem,2.8vw,1.8rem)] font-semibold leading-tight tracking-[-0.028em]">
-              {fresh ? 'Five quick questions' : starter?.subtopic ? `Next: ${displaySubtopic(starter.subtopic)}` : 'Five more questions'}
-            </h2>
-            <p className="mt-2.5 max-w-lg text-[14px] leading-relaxed" style={{ color: 'var(--text-body)' }}>
-              {[
-                starter?.subtopic
-                  ? `${starter.subject} · ${displaySubtopic(starter.subtopic)}.`
-                  : firstSubject
-                    ? `${firstSubject}.`
-                    : null,
-                fresh
-                  ? 'About three minutes, nothing to set up. Your progress starts filling in as soon as you finish.'
-                  : 'Five a day is enough to keep moving: about three minutes, whenever suits you.',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href={starterHref} className="btn btn-solid control-lg">
-                {fresh ? 'Start' : "Start today's five"}
-                <IconArrowRight width={16} height={16} />
-              </Link>
-              {!fresh && counts.due > 0 && (
-                <Link href="/dashboard/quiz?mode=mistakes&back=/dashboard" className="btn btn-outline control-md">
-                  Or redo {counts.due} you got wrong
-                </Link>
-              )}
-            </div>
-          </section>
-
-          {/* After the first test: a nudge at the right moment is what turns
-              five questions into a habit, so it is the second thing here. */}
-          {!fresh && <ReminderPrompt profile={profile} className="mb-8" />}
-
-          {!fresh && (
-            <div className="stagger mb-4 grid gap-3 sm:grid-cols-3">
-              <div
-                className="elev flex items-center gap-4 rounded-[14px] border p-5"
-                style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
-              >
-                <Ring percent={overall} />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium">Syllabus mastered</p>
-                  <p className="mt-1 text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-                    {counts.mastered} subtopic{counts.mastered === 1 ? '' : 's'} proved
-                  </p>
-                </div>
-              </div>
-              <div
-                className="elev rounded-[14px] border p-5"
-                style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
-              >
-                <p className="text-[26px] font-semibold leading-none tabular-nums">
-                  <CountUp value={counts.tested} />
-                </p>
-                <p className="mt-2 text-[13px] font-medium">Subtopics tested</p>
-                <p className="mt-1 text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-                  {counts.weak + counts.decaying} to strengthen
-                </p>
-              </div>
-              <Link
-                href="/dashboard/mistakes"
-                className="elev lift rounded-[14px] border p-5"
-                style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
-              >
-                <p className="text-[26px] font-semibold leading-none tabular-nums" style={{ color: counts.due > 0 ? 'var(--brand)' : undefined }}>
-                  <CountUp value={counts.due} />
-                </p>
-                <p className="mt-2 text-[13px] font-medium">Redemption due</p>
-                <p className="mt-1 text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-                  {counts.due > 0 ? 'Wrong answers to clear' : 'Nothing waiting'}
-                </p>
-              </Link>
-            </div>
-          )}
-
-          {/* What comes next, so growing the app feels like progress. */}
-          {left > 0 && (
-            <p className="mb-10 text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-              {fresh
-                ? 'Your progress, mistakes to redo and exam papers open after your first test.'
-                : `${left} more test${left === 1 ? '' : 's'} and your study plan, analytics and predicted grade open up.`}
-            </p>
-          )}
-
-          <Section
-            title="Your subjects"
-            action={
-              <Link
-                href="/onboarding?edit=subjects"
-                className="text-[13px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] hover:underline"
-              >
-                Change subjects
-              </Link>
-            }
-          >
-            <ul className="flex flex-col">
-              {subjects.map((subject) => {
-                const locked = isSubjectLocked(subject, profile)
-                const pct = subjectStats[subject] ?? 0
-                return (
-                  <li key={subject} className="border-b last:border-b-0" style={{ borderColor: 'var(--border)' }}>
-                    <Link
-                      href={locked ? '/dashboard/profile#unlock' : `/dashboard/syllabus/${getSlugForSubject(subject)}`}
-                      className="flex min-w-0 items-center gap-4 rounded-[10px] px-2 py-3 transition-colors duration-150 hover:bg-[var(--surface-sunken)]"
-                    >
-                      <span
-                        className="min-w-0 flex-1 truncate text-[13.5px] font-medium"
-                        style={{ color: locked ? 'var(--text-faint)' : 'var(--text)' }}
-                      >
-                        {subject}
-                      </span>
-                      <span className="shrink-0 text-[12px] tabular-nums" style={{ color: locked ? 'var(--text-faint)' : 'var(--brand)' }}>
-                        {locked ? 'locked' : fresh ? `${subjectSizes[subject] || 0} subtopics` : `${pct}%`}
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-            {!premium && subjects.length > 1 && (
-              <Link
-                href="/dashboard/profile#unlock"
-                className="mt-5 flex items-center gap-3 border-l-2 pl-4"
-                style={{ borderColor: 'var(--brand)' }}
-              >
-                <IconCheck width={15} height={15} className="shrink-0 text-[var(--brand)]" />
-                <span className="text-[13.5px]" style={{ color: 'var(--text-body)' }}>
-                  Have a school code? Unlock every subject free.
-                </span>
-              </Link>
-            )}
-          </Section>
-        </Page>
-      </DashboardLayout>
-    )
-  }
-
   return (
     <DashboardLayout profile={profile}>
       <Page width="wide">
@@ -632,13 +414,13 @@ export default function Dashboard() {
             first thing. It has one now — the next subtopic to sit, or the
             first one if nothing has been sat yet — and everything else is
             reference underneath it. */}
-        {!hasActivity && !toured ? (
+        {!toured ? (
           <WelcomeTour
             profile={profile}
             firstName={firstName}
             syllabi={canOpenSyllabi(profile)}
             subjectHref={singleFree ? startHref : null}
-            subjectName={firstSubject}
+            subjectName={firstSubject && shownName(firstSubject, profile)}
           />
         ) : !hasActivity ? (
           /* After the tour, the place to start is the plan: it knows what
@@ -952,7 +734,7 @@ export default function Dashboard() {
                         className="min-w-0 flex-1 truncate text-left text-[13.5px] font-medium"
                         style={{ color: locked ? 'var(--text-faint)' : 'var(--text)' }}
                       >
-                        {subject}
+                        {shownName(subject, profile)}
                       </span>
                       {locked ? (
                         <span className="shrink-0 text-[12px]" style={{ color: 'var(--text-faint)' }}>

@@ -9,7 +9,7 @@ import Link from 'next/link'
 import Select from '@/components/Select'
 import Logo from '@/components/Logo'
 import { WithBeta } from '@/components/BetaBadge'
-import { splitLevel, coursesOf, defaultLevel } from '@/lib/course-levels'
+import { splitLevel, coursesOf, wholeCourse } from '@/lib/course-levels'
 import { getCurrentUser } from '@/lib/auth'
 import { realismNote, curriculumOf } from '@/lib/curriculum'
 import { claimFreeSubject } from '@/lib/free-claim'
@@ -38,6 +38,10 @@ export default function Onboarding() {
   const [codeBusy, setCodeBusy] = useState(false)
   const [codeError, setCodeError] = useState('')
   const [selectedSubjects, setSelectedSubjects] = useState([])
+  // Courses picked with "Not sure": filed whole (HL holds all of SL) and
+  // shown with no level, until the student knows which they take.
+  const [undecided, setUndecided] = useState([])
+  const shown = (s) => (undecided.includes(s) ? splitLevel(s).base : s)
   const [targetGrades, setTargetGrades] = useState({})
   // The grade predicted now, where the student has one. Optional.
   const [predictedGrades, setPredictedGrades] = useState({})
@@ -96,6 +100,7 @@ export default function Onboarding() {
     if (editing && keepFree && subject === keepFree && selectedSubjects.includes(subject)) return
     if (selectedSubjects.includes(subject)) {
       setSelectedSubjects(selectedSubjects.filter(s => s !== subject))
+      setUndecided((u) => u.filter((s) => s !== subject))
       const newGrades = {...targetGrades}
       delete newGrades[subject]
       setTargetGrades(newGrades)
@@ -104,8 +109,9 @@ export default function Onboarding() {
     }
   }
 
-  const pickLevel = (full) => {
+  const pickLevel = (full, unsure = false) => {
     toggleSubject(full)
+    setUndecided((u) => (unsure ? [...u.filter((s) => s !== full), full] : u.filter((s) => s !== full)))
     setLevelFor(null)
   }
 
@@ -191,6 +197,13 @@ export default function Onboarding() {
         setGradYear(profile.grad_year ? String(profile.grad_year) : '')
         setSession(profile.exam_session || '')
         setSelectedSubjects(subjects.filter((s) => !IB_CORE_SUBJECTS.includes(s)))
+        // Read on its own, so a database without the column yet still loads.
+        supabase
+          .from('profiles')
+          .select('undecided_levels')
+          .eq('id', user.id)
+          .maybeSingle()
+          .then(({ data }) => !cancelled && Array.isArray(data?.undecided_levels) && setUndecided(data.undecided_levels.filter((s) => subjects.includes(s))))
         setTargetGrades(profile.target_grades || {})
         setPredictedGrades(profile.predicted_grades || {})
         setStep(2)
@@ -242,12 +255,13 @@ export default function Onboarding() {
 
       // Changing subjects later touches only the subject fields, never the
       // name or the consent record.
-      const { error } = editing
-        ? await supabase
+      const levels = undecided.filter((s) => allSubjects.includes(s))
+      const save = (extra) => editing
+        ? supabase
             .from('profiles')
-            .update({ curriculum, grad_year: gradYear, exam_session: session || null, subjects: allSubjects, target_grades: targetGrades, predicted_grades: predictedGrades, updated_at: new Date().toISOString() })
+            .update({ curriculum, grad_year: gradYear, exam_session: session || null, subjects: allSubjects, target_grades: targetGrades, predicted_grades: predictedGrades, ...extra, updated_at: new Date().toISOString() })
             .eq('id', user.id)
-        : await supabase.from('profiles').upsert({
+        : supabase.from('profiles').upsert({
         id: user.id,
         full_name: user.user_metadata?.full_name || user.user_metadata?.name || null,
         // Carried from the sign-up form so the record sits on the profile, with
@@ -266,8 +280,13 @@ export default function Onboarding() {
         subjects: allSubjects,
         target_grades: targetGrades,
         predicted_grades: predictedGrades,
+        ...extra,
         updated_at: new Date().toISOString()
       })
+      let { error } = await save({ undecided_levels: levels })
+      // Before 112-undecided-levels.sql is applied the column is not there:
+      // save the rest rather than nothing.
+      if (error && /undecided_levels/.test(error.message || '')) ({ error } = await save({}))
 
       if (error) {
         console.error('Profile save error:', error)
@@ -491,6 +510,7 @@ export default function Onboarding() {
               onCurriculum={(c) => {
                 setCurriculum(c)
                 setSelectedSubjects([])
+                setUndecided([])
                 setTargetGrades({})
               }}
               onYear={(year, first) => {
@@ -565,7 +585,7 @@ export default function Onboarding() {
                   const locked = editing && keepFree && s === keepFree
                   return (
                     <span key={s} className="inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-[12.5px] font-medium" style={{ background: 'var(--brand-tint)', color: 'var(--text)' }}>
-                      {s}
+                      {shown(s)}
                       {!locked && (
                         <button type="button" onClick={() => toggleSubject(s)} aria-label={`Remove ${s}`} className="flex h-5 w-5 items-center justify-center rounded-full text-[13px] leading-none transition-colors hover:bg-[var(--surface)]" style={{ color: 'var(--text-muted)' }}>
                           ×
@@ -614,7 +634,7 @@ export default function Onboarding() {
                         const levels = Object.keys(course.levels)
                         const single = course.only || (levels.length === 1 ? course.levels[levels[0]] : null)
                         const asking = levelFor === course.base && !chosen && !single
-                        const level = splitLevel(chosen || '').level
+                        const level = chosen && undecided.includes(chosen) ? null : splitLevel(chosen || '').level
                         if (asking) {
                           return (
                             <span key={course.base} className="pop-enter inline-flex items-center gap-1 rounded-full border py-1 pl-3.5 pr-1 text-[13px] font-medium" style={{ borderColor: 'var(--brand)', background: 'var(--surface)' }}>
@@ -625,7 +645,7 @@ export default function Onboarding() {
                                     {lv}
                                   </button>
                                 ))}
-                                <button type="button" onClick={() => pickLevel(defaultLevel(course))} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
+                                <button type="button" onClick={() => pickLevel(wholeCourse(course), true)} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-muted)' }}>
                                   Not sure
                                 </button>
                                 <button type="button" onClick={() => setLevelFor(null)} aria-label="Cancel" className="flex h-7 w-7 items-center justify-center rounded-full text-[14px] transition-colors hover:bg-[var(--surface-sunken)]" style={{ color: 'var(--text-faint)' }}>
@@ -658,9 +678,14 @@ export default function Onboarding() {
                               </svg>
                             )}
                             {course.base}
-                            {(level || splitLevel(single || '').level) && (
+                            {(level || (!chosen && splitLevel(single || '').level)) && (
                               <span className="text-[11px] font-bold" style={{ opacity: chosen ? 0.9 : 0.55 }}>
                                 {level || splitLevel(single).level}
+                              </span>
+                            )}
+                            {chosen && undecided.includes(chosen) && (
+                              <span className="text-[11px] font-semibold" style={{ opacity: 0.85 }}>
+                                Whole course
                               </span>
                             )}
                           </button>
@@ -741,7 +766,7 @@ export default function Onboarding() {
                 return (
                   <div key={subject} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b py-3.5" style={{ borderColor: 'var(--border)' }}>
                     <p className="min-w-[9rem] flex-1 text-[14px] font-medium">
-                      {subject}
+                      {shown(subject)}
                       {core && (
                         <span className="ml-2 text-[12px] font-normal" style={{ color: 'var(--text-faint)' }}>
                           A–E
@@ -920,7 +945,7 @@ export default function Onboarding() {
                       <span className="h-2 w-2 rounded-full bg-[var(--brand)]" />
                     )}
                   </span>
-                  <span className="text-[14.5px] font-medium">{subject}</span>
+                  <span className="text-[14.5px] font-medium">{shown(subject)}</span>
                 </button>
               ))}
             </div>

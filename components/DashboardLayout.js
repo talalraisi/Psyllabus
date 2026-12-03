@@ -25,7 +25,6 @@ import { planLabel, hasAllSubjects } from '@/lib/access'
 import { clearCache } from '@/lib/cache'
 import TimerPill from '@/components/TimerPill'
 import { readOpenQuiz } from '@/lib/quiz-resume'
-import { useStage, showEverything, STAGE } from '@/lib/stage'
 import { stopTimerForSignOut } from '@/lib/session-timer'
 import { useTodos, dueNowCount } from '@/lib/todos'
 import FeedbackButton from '@/components/FeedbackButton'
@@ -41,10 +40,6 @@ import { Chevron } from '@/components/Select'
  * The menu, in four groups instead of one list of eleven: the two places a
  * student starts from, then studying, planning and seeing how it is going.
  * The core page only shows for IB students, the only ones who have one.
- *
- * `stage` is how far in a student must be before an item shows
- * (lib/stage.js): a new account sees the few places to start, and the rest
- * appears as they study.
  */
 const NAV_GROUPS = [
   {
@@ -57,7 +52,7 @@ const NAV_GROUPS = [
         Icon: ({ width, style }) => <SyllabiMark size={width} style={{ ...style, color: 'var(--brand)' }} />,
         match: (p) => p.startsWith('/dashboard/syllabi'),
       },
-      { href: '/dashboard/friends', label: 'Friends', stage: STAGE.full, Icon: IconFriends, match: (p) => p === '/dashboard/friends' },
+      { href: '/dashboard/friends', label: 'Friends', Icon: IconFriends, match: (p) => p === '/dashboard/friends' },
     ],
   },
   {
@@ -72,24 +67,24 @@ const NAV_GROUPS = [
       { href: '/dashboard/notebooks', label: 'Notebooks', Icon: IconNotebook, match: (p) => p.startsWith('/dashboard/notebooks') },
       { href: '/dashboard/flashcards', label: 'Flashcards', Icon: IconCards, match: (p) => p === '/dashboard/flashcards' },
       { href: '/dashboard/test', label: 'Tests', Icon: IconTest, match: (p) => p === '/dashboard/test' || p.startsWith('/dashboard/quiz') },
-      { href: '/dashboard/papers', label: 'Exam Papers', stage: STAGE.started, Icon: IconPaper, match: (p) => p === '/dashboard/papers' || p.startsWith('/dashboard/paper/') },
-      { href: '/dashboard/mistakes', label: 'Redemption', stage: STAGE.started, Icon: IconReview, match: (p) => p === '/dashboard/mistakes' },
+      { href: '/dashboard/papers', label: 'Exam Papers', Icon: IconPaper, match: (p) => p === '/dashboard/papers' || p.startsWith('/dashboard/paper/') },
+      { href: '/dashboard/mistakes', label: 'Redemption', Icon: IconReview, match: (p) => p === '/dashboard/mistakes' },
     ],
   },
   {
     label: 'Plan',
     items: [
-      { href: '/dashboard/study-plan', label: 'Study Plan', stage: STAGE.full, Icon: IconStudyPlan, match: (p) => p === '/dashboard/study-plan' },
-      { href: '/dashboard/calendar', label: 'Calendar', stage: STAGE.full, Icon: IconCalendar, match: (p) => p === '/dashboard/calendar' },
-      { href: '/dashboard/todo', label: 'To-do', stage: STAGE.full, Icon: IconTodo, match: (p) => p === '/dashboard/todo', badge: 'todo' },
+      { href: '/dashboard/study-plan', label: 'Study Plan', Icon: IconStudyPlan, match: (p) => p === '/dashboard/study-plan' },
+      { href: '/dashboard/calendar', label: 'Calendar', Icon: IconCalendar, match: (p) => p === '/dashboard/calendar' },
+      { href: '/dashboard/todo', label: 'To-do', Icon: IconTodo, match: (p) => p === '/dashboard/todo', badge: 'todo' },
     ],
   },
   {
     label: 'Progress',
     items: [
-      { href: '/dashboard/map', label: 'Progress', stage: STAGE.started, Icon: IconOrbit, match: (p) => p === '/dashboard/map' || p === '/dashboard/progress' || p === '/dashboard/Heatmap' },
-      { href: '/dashboard/analytics', label: 'Analytics', stage: STAGE.full, Icon: IconAnalytics, match: (p) => p === '/dashboard/analytics' },
-      { href: '/dashboard/prediction', label: 'Predicted Grade', stage: STAGE.full, Icon: IconTarget, match: (p) => p === '/dashboard/prediction' },
+      { href: '/dashboard/map', label: 'Progress', Icon: IconOrbit, match: (p) => p === '/dashboard/map' || p === '/dashboard/progress' || p === '/dashboard/Heatmap' },
+      { href: '/dashboard/analytics', label: 'Analytics', Icon: IconAnalytics, match: (p) => p === '/dashboard/analytics' },
+      { href: '/dashboard/prediction', label: 'Predicted Grade', Icon: IconTarget, match: (p) => p === '/dashboard/prediction' },
     ],
   },
 ]
@@ -188,7 +183,6 @@ export default function DashboardLayout({ children, profile }) {
   const todoCount = dueNowCount(todos)
   const router = useRouter()
   const supabase = createClient()
-  const { stage } = useStage(profile)
 
   // A test you are in the middle of is where you are: leaving it some other
   // way than Leave or Finish (the back button, closing the app, a link) brings
@@ -390,7 +384,7 @@ export default function DashboardLayout({ children, profile }) {
 
       {/* The streak, on every page: a reason to come back, in the corner of
           the eye rather than in a pop-up. */}
-      {profile && stage >= STAGE.started && (
+      {profile && (
         <div className="shrink-0 px-3 pb-2">
           <StreakChip profile={profile} expanded={open} />
         </div>
@@ -400,12 +394,7 @@ export default function DashboardLayout({ children, profile }) {
 
       <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-2" aria-label="Main">
         {NAV_GROUPS.map((group, g) => {
-          const items = group.items.filter(
-            (item) =>
-              (!item.ibOnly || !profile || profile.curriculum === 'IB') &&
-              // Not yet for this student, unless it is the page they are on.
-              ((item.stage ?? 0) <= stage || item.match(pathname))
-          )
+          const items = group.items.filter((item) => !item.ibOnly || !profile || profile.curriculum === 'IB')
           if (!items.length) return null
           // Folding is for the open menu. The rail always shows every icon:
           // folded away there, a group left nothing but a rule.
@@ -496,27 +485,6 @@ export default function DashboardLayout({ children, profile }) {
             </div>
           )
         })}
-
-        {/* What is not shown yet is still there: one tap shows it all. */}
-        {profile && stage < STAGE.full && (
-          <div
-            className="mt-3 px-3 transition-opacity duration-150"
-            style={{ opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none' }}
-          >
-            <p className="text-[11.5px] leading-snug" style={{ color: 'var(--text-faint)' }}>
-              More appears here as you study.
-            </p>
-            <button
-              type="button"
-              tabIndex={open ? 0 : -1}
-              onClick={() => showEverything(profile.id)}
-              className="mt-1 text-[11.5px] font-medium underline-offset-2 hover:underline"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Show everything
-            </button>
-          </div>
-        )}
       </nav>
 
       <div className="mx-4 border-t border-[var(--border)]" />

@@ -31,6 +31,7 @@ import {
 } from '@/lib/progress'
 import { getSubtopicCounts, subtopicCountLabel, COVERAGE_TONE } from '@/lib/coverage'
 import { buildProgressDetailMap, effectiveStatus, isDecayed, daysSince, daysOfFadeLeft, dropsTo } from '@/lib/decay'
+import { shownName, undecidedLevels } from '@/lib/course-levels'
 
 export default function SyllabusPage() {
   const { slug } = useParams()
@@ -175,11 +176,12 @@ export default function SyllabusPage() {
 
         <PageHeader
           eyebrow="Syllabus"
-          title={subjectName}
+          title={shownName(subjectName, profile)}
           subtitle={
-            unitCount
+            (unitCount
               ? `${topicCount} topic${topicCount !== 1 ? 's' : ''} · ${unitCount} unit${unitCount !== 1 ? 's' : ''} · ${syllabusData.length} subtopic${syllabusData.length !== 1 ? 's' : ''}`
-              : `${topicCount} topic${topicCount !== 1 ? 's' : ''} · ${syllabusData.length} subtopic${syllabusData.length !== 1 ? 's' : ''}`
+              : `${topicCount} topic${topicCount !== 1 ? 's' : ''} · ${syllabusData.length} subtopic${syllabusData.length !== 1 ? 's' : ''}`) +
+            (undecidedLevels(profile).includes(subjectName) ? ' · the whole course, SL and HL, with the HL-only parts marked' : '')
           }
           action={
             <div className="flex items-center gap-2">
