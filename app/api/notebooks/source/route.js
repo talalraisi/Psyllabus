@@ -78,7 +78,7 @@ export async function POST(request) {
       return NextResponse.json({ error: e.message }, { status: 422 })
     }
     const claimed = await claim(supabase, 'notebook_video', notebook.subject || '')
-    if (!claimed.ok) return NextResponse.json({ error: claimed.code === 'daily_limit' ? 'That is all the videos for today. Five a day, back at midnight.' : claimed.error, code: claimed.code }, { status: claimed.status })
+    if (!claimed.ok) return NextResponse.json({ error: claimed.code === 'daily_limit' ? 'That is all the videos for today. Ten a day, back at midnight.' : claimed.error, code: claimed.code }, { status: claimed.status })
     try {
       const { text, usage } = await videoNotes(id, request.signal)
       await settle(supabase, claimed.id, VIDEO_MODEL, usage).catch(() => {})
