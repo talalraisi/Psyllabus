@@ -6,103 +6,208 @@ import QuestionFigure from '@/components/QuestionFigure'
 import QuestionStimulus from '@/components/QuestionStimulus'
 
 /**
- * A printable worksheet (app/dashboard/worksheet): the questions with space
- * to answer, then the mark scheme on a page of its own. Always black on white,
- * whatever the app's theme, since it is meant for paper.
+ * A printable worksheet laid out the way an exam paper is: a cover with the
+ * name box and instructions, the questions in sections (multiple choice,
+ * then written), dotted answer lines and marks in brackets, page numbers,
+ * then a markscheme in the usual table (Question, Answers, Notes, Total, a
+ * tick per mark). It carries Project Syllabus's name and says it is practice
+ * material, never an official paper. Black on white whatever the app's
+ * theme, since it is meant for paper.
+ *
+ * `controls(q, i)` adds on-screen buttons beside a question (swap, remove);
+ * they never print.
  */
 
-export default function Sheet({ sheet, answers, print = false }) {
-  const total = sheet.questions.reduce((n, q) => n + (q.marks || 1), 0)
+const isMcq = (q) => Array.isArray(q.options) && q.options.length > 0
+
+/** What a question's answer is, as the markscheme gives it. */
+export function AnswerLines({ q }) {
+  const right = (q.options || []).find((o) => o.id === q.correct_answer)
+  const points = Array.isArray(q.markscheme?.points) ? q.markscheme.points.filter((p) => p?.point) : []
+  const ticks = (n) => ' ✔'.repeat(Math.max(1, Math.min(6, n || 1)))
+  if (right) return <p className="ws-ms-line">{right.id}</p>
+  if (!points.length) {
+    return (
+      <p className="ws-ms-line">
+        <MathText>{String(q.correct_answer ?? (q.accepted_answers || [])[0] ?? '')}</MathText>
+        <span className="ws-tick">{ticks(q.marks)}</span>
+      </p>
+    )
+  }
+  return (
+    <ul className="ws-ms-points">
+      {points.map((p, k) => (
+        <li key={k}>
+          <MathText>{p.point}</MathText>
+          <span className="ws-tick">{ticks(p.marks)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Question({ q, n, controls }) {
+  const lines = Math.min(14, Math.max(2, (q.marks || 1) * 2))
+  return (
+    <li className="ws-q">
+      <div className="ws-q-row">
+        <span className="ws-num">{n}.</span>
+        <div className="ws-body">
+          <QuestionStimulus text={q.stimulus} kind={q.stimulus_kind} subject={q.subject} />
+          <div className="whitespace-pre-line">
+            <CodeText text={q.stem} subject={q.subject} />
+          </div>
+          <QuestionFigure figure={q.figure} />
+          {isMcq(q) ? (
+            <ol className="ws-options">
+              {q.options.map((o) => (
+                <li key={o.id}>
+                  <span className="ws-letter">{o.id}.</span>
+                  <span>
+                    <MathText>{o.text}</MathText>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="ws-lines" aria-hidden="true">
+              {Array.from({ length: lines }, (_, k) => (
+                <span key={k} />
+              ))}
+            </div>
+          )}
+          <p className="ws-marks">[{q.marks || 1}]</p>
+          {controls && <div className="ws-controls">{controls(q, n - 1)}</div>}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+export default function Sheet({ sheet, answers, print = false, controls }) {
+  const qs = sheet.questions
+  const total = qs.reduce((n, q) => n + (q.marks || 1), 0)
+  const minutes = Math.max(5, Math.ceil(qs.reduce((n, q) => n + (q.time_budget_seconds || 60 * (q.marks || 1)), 0) / 60 / 5) * 5)
+  // Multiple choice first, as a paper puts its sections, numbered straight through.
+  const mcq = qs.filter(isMcq)
+  const written = qs.filter((q) => !isMcq(q))
+  const sections = mcq.length && written.length
+    ? [
+        ['Section A', 'Multiple choice. Circle the letter of the best answer.', mcq],
+        ['Section B', 'Answer all questions in the spaces provided.', written],
+      ]
+    : [[null, null, qs]]
+  const ordered = sections.flatMap((s) => s[2])
+  const number = new Map(ordered.map((q, i) => [q.id, i + 1]))
+
+  const brand = (
+    <div className="ws-brand">
+      <span className="ws-brand-name">Project Syllabus</span>
+      <span className="ws-brand-sub">Practice worksheet</span>
+    </div>
+  )
+
   return (
     <div className={print ? 'ws-sheet ws-print' : 'ws-sheet'}>
-      <header className="ws-head">
-        <div>
-          <h2 className="ws-title">{sheet.title}</h2>
-          <p className="ws-sub">
-            {sheet.subject} · {sheet.questions.length} questions · {total} marks
-          </p>
+      {/* The cover */}
+      <section className="ws-cover">
+        {brand}
+        <div className="ws-cover-title">
+          <p className="ws-subject">{sheet.subject}</p>
+          {sheet.level && <p className="ws-level">{sheet.level}</p>}
+          <p className="ws-paper-name">{sheet.title}</p>
+          <p className="ws-time">{minutes} minutes</p>
         </div>
-        <div className="ws-name">
-          <span>Name ____________________</span>
-          <span>Date ____________</span>
-        </div>
-      </header>
 
-      <ol className="ws-list">
-        {sheet.questions.map((q, i) => (
-          <li key={q.id} className="ws-q">
-            <div className="ws-q-top">
-              <span className="ws-num">{i + 1}.</span>
-              <div className="ws-body">
-                <QuestionStimulus text={q.stimulus} kind={q.stimulus_kind} subject={q.subject} />
-                <div className="whitespace-pre-line">
-                  <CodeText text={q.stem} subject={q.subject} />
-                </div>
-                <QuestionFigure figure={q.figure} />
-                {Array.isArray(q.options) && q.options.length > 0 ? (
-                  <ul className="ws-options">
-                    {q.options.map((o) => (
-                      <li key={o.id}>
-                        <span className="ws-letter">{o.id}</span>
-                        <MathText>{o.text}</MathText>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="ws-lines" aria-hidden="true">
-                    {Array.from({ length: Math.min(12, Math.max(2, (q.marks || 1) * 2)) }, (_, k) => (
-                      <span key={k} />
-                    ))}
-                  </div>
-                )}
+        <div className="ws-boxes">
+          <div className="ws-box ws-box-wide">
+            <span>Name</span>
+          </div>
+          <div className="ws-box">
+            <span>Class</span>
+          </div>
+          <div className="ws-box">
+            <span>Date</span>
+          </div>
+        </div>
+
+        <div className="ws-instructions">
+          <p className="ws-ins-head">Instructions</p>
+          <ul>
+            <li>Write your name in the box above.</li>
+            <li>Do not start until you are told to.</li>
+            <li>Answer all questions.</li>
+            {mcq.length > 0 && <li>For each multiple-choice question, circle the letter of the best answer.</li>}
+            {written.length > 0 && <li>Write your answers in the spaces provided, showing your working.</li>}
+            <li>
+              The maximum mark for this worksheet is <strong>[{total} marks]</strong>.
+            </li>
+          </ul>
+        </div>
+
+        <p className="ws-cover-foot">
+          {qs.length} question{qs.length === 1 ? '' : 's'} · Made with Project Syllabus · Practice material, not an official IB examination paper
+        </p>
+      </section>
+
+      {/* The questions */}
+      <section className="ws-questions">
+        {sections.map(([name, line, list]) => (
+          <div key={name || 'all'} className="ws-section">
+            {name && (
+              <div className="ws-section-head">
+                <p className="ws-section-name">{name}</p>
+                <p className="ws-section-line">{line}</p>
               </div>
-              <span className="ws-marks">[{q.marks || 1}]</span>
-            </div>
-          </li>
+            )}
+            <ol className="ws-list">
+              {list.map((q) => (
+                <Question key={q.id} q={q} n={number.get(q.id)} controls={controls} />
+              ))}
+            </ol>
+          </div>
         ))}
-      </ol>
+        <p className="ws-end">End of worksheet</p>
+      </section>
 
+      {/* The markscheme, on pages of its own */}
       {answers && (
-        <section className="ws-key">
-          <h2 className="ws-title">Mark scheme</h2>
-          <p className="ws-sub">{sheet.title}</p>
-          <ol className="ws-key-list">
-            {sheet.questions.map((q, i) => {
-              const right = (q.options || []).find((o) => o.id === q.correct_answer)
-              const points = Array.isArray(q.markscheme?.points) ? q.markscheme.points : []
-              return (
-                <li key={q.id} className="ws-q">
-                  <span className="ws-num">{i + 1}.</span>
-                  <div className="ws-body">
-                    <p className="font-semibold">
-                      {right ? (
-                        <>
-                          {right.id} <span className="font-normal">· <MathText>{right.text}</MathText></span>
-                        </>
-                      ) : (
-                        <MathText>{String(q.correct_answer ?? (q.accepted_answers || [])[0] ?? '')}</MathText>
-                      )}
-                    </p>
-                    {points.length > 0 && (
-                      <ul className="ws-points">
-                        {points.map((p, k) => (
-                          <li key={k}>
-                            <MathText>{p.point}</MathText>
-                            {p.marks ? <span className="ws-pm"> [{p.marks}]</span> : null}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {q.markscheme?.guidance && (
-                      <p className="ws-guidance">
-                        <MathText>{q.markscheme.guidance}</MathText>
-                      </p>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
+        <section className="ws-ms">
+          {brand}
+          <div className="ws-cover-title ws-ms-title">
+            <p className="ws-subject">{sheet.subject}</p>
+            {sheet.level && <p className="ws-level">{sheet.level}</p>}
+            <p className="ws-paper-name">{sheet.title}</p>
+            <p className="ws-ms-word">Markscheme</p>
+          </div>
+          <table className="ws-table">
+            <thead>
+              <tr>
+                <th className="ws-c-q">Question</th>
+                <th>Answers</th>
+                <th className="ws-c-notes">Notes</th>
+                <th className="ws-c-total">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((q) => {
+                const accepted = (q.accepted_answers || []).filter((a) => a && String(a) !== String(q.correct_answer)).slice(0, 4)
+                return (
+                  <tr key={q.id}>
+                    <td className="ws-c-q">{number.get(q.id)}</td>
+                    <td>
+                      <AnswerLines q={q} />
+                    </td>
+                    <td className="ws-c-notes">
+                      {q.markscheme?.guidance && <MathText>{q.markscheme.guidance}</MathText>}
+                      {!q.markscheme?.guidance && accepted.length > 0 && <MathText>{`Accept ${accepted.join(' or ')}.`}</MathText>}
+                    </td>
+                    <td className="ws-c-total">{q.marks || 1}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </section>
       )}
     </div>
@@ -110,35 +215,64 @@ export default function Sheet({ sheet, answers, print = false }) {
 }
 
 export const SHEET_CSS = `
-.ws-paper { background: #fff; color: #111; }
-.ws-sheet { padding: 36px 40px; font-size: 14.5px; line-height: 1.6; color: #111; background: #fff; --text: #111; --text-body: #222; --text-muted: #555; --text-faint: #777; --surface: #fff; --surface-sunken: #f3f3f3; --bg: #fff; --border: #ddd; --border-strong: #c8c8c8; }
-.ws-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; border-bottom: 1.5px solid #111; padding-bottom: 14px; margin-bottom: 22px; }
-.ws-title { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
-.ws-sub { margin-top: 4px; font-size: 12.5px; color: #555; }
-.ws-name { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #333; }
-.ws-list, .ws-key-list { display: flex; flex-direction: column; gap: 22px; }
+.ws-paper { background: #fff; color: #000; }
+.ws-sheet { font-family: Arial, Helvetica, sans-serif; padding: 44px 48px; font-size: 14.5px; line-height: 1.55; color: #000; background: #fff; --text: #000; --text-body: #111; --text-muted: #444; --text-faint: #666; --surface: #fff; --surface-sunken: #f3f3f3; --bg: #fff; --border: #ccc; --border-strong: #999; }
+.ws-brand { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 8px; }
+.ws-brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+.ws-brand-sub { font-size: 12px; color: #444; }
+.ws-cover-title { margin: 34px 0 28px; }
+.ws-subject { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+.ws-level { margin-top: 2px; font-size: 19px; font-weight: 700; }
+.ws-paper-name { margin-top: 14px; font-size: 17px; }
+.ws-time { margin-top: 18px; font-size: 15px; font-weight: 700; }
+.ws-boxes { display: grid; grid-template-columns: 2.2fr 1fr 1fr; gap: 10px; }
+.ws-box { border: 1.5px solid #000; height: 54px; padding: 4px 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.ws-instructions { margin-top: 30px; }
+.ws-ins-head { font-size: 15px; font-weight: 700; }
+.ws-instructions ul { margin-top: 8px; padding-left: 20px; list-style: disc; display: flex; flex-direction: column; gap: 5px; }
+.ws-cover-foot { margin-top: 40px; padding-top: 10px; border-top: 1px solid #000; font-size: 11px; color: #333; }
+.ws-questions { margin-top: 48px; }
+.ws-section + .ws-section { margin-top: 36px; }
+.ws-section-head { border-bottom: 1px solid #000; padding-bottom: 6px; margin-bottom: 20px; }
+.ws-section-name { font-size: 17px; font-weight: 700; }
+.ws-section-line { font-size: 13px; color: #333; }
+.ws-list { display: flex; flex-direction: column; gap: 26px; }
 .ws-q { break-inside: avoid; }
-.ws-q-top, .ws-key-list > li { display: flex; gap: 10px; }
-.ws-num { width: 26px; flex-shrink: 0; font-weight: 650; }
+.ws-q-row { display: flex; gap: 10px; }
+.ws-num { width: 30px; flex-shrink: 0; font-weight: 700; }
 .ws-body { min-width: 0; flex: 1; }
-.ws-marks { flex-shrink: 0; font-size: 12.5px; color: #555; }
-.ws-options { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-.ws-options li { display: flex; gap: 10px; }
-.ws-letter { width: 22px; height: 22px; flex-shrink: 0; border: 1.2px solid #444; border-radius: 999px; display: grid; place-items: center; font-size: 11.5px; font-weight: 650; }
-.ws-lines { margin-top: 10px; display: flex; flex-direction: column; }
-.ws-lines span { height: 30px; border-bottom: 1px solid #bbb; }
-.ws-key { break-before: page; margin-top: 48px; padding-top: 28px; border-top: 1.5px dashed #bbb; }
-.ws-key .ws-key-list { margin-top: 18px; gap: 14px; }
-.ws-points { margin-top: 4px; padding-left: 16px; list-style: disc; font-size: 13.5px; }
-.ws-pm { color: #555; }
-.ws-guidance { margin-top: 4px; font-size: 12.5px; font-style: italic; color: #555; }
+.ws-options { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+.ws-options li { display: flex; gap: 14px; }
+.ws-letter { width: 18px; flex-shrink: 0; font-weight: 700; }
+.ws-lines { margin-top: 8px; display: flex; flex-direction: column; }
+.ws-lines span { height: 30px; border-bottom: 1.3px dotted #000; }
+.ws-marks { margin-top: 4px; text-align: right; font-weight: 700; font-size: 13.5px; }
+.ws-controls { margin-top: 6px; display: flex; gap: 8px; justify-content: flex-end; }
+.ws-end { margin-top: 40px; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+.ws-ms { margin-top: 56px; padding-top: 36px; border-top: 2px dashed #bbb; }
+.ws-ms-title { margin: 26px 0 22px; }
+.ws-ms-word { margin-top: 14px; font-size: 22px; font-weight: 700; }
+.ws-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ws-table th, .ws-table td { border: 1px solid #000; padding: 7px 9px; vertical-align: top; text-align: left; }
+.ws-table th { background: #e8e8e8; font-weight: 700; }
+.ws-table tr { break-inside: avoid; }
+.ws-c-q { width: 70px; text-align: center !important; font-weight: 700; }
+.ws-c-notes { width: 28%; font-size: 12.5px; }
+.ws-c-total { width: 54px; text-align: center !important; font-weight: 700; }
+.ws-ms-points { display: flex; flex-direction: column; gap: 3px; }
+.ws-tick { white-space: nowrap; font-weight: 700; }
 .ws-print { display: none; }
-@media (max-width: 640px) { .ws-sheet { padding: 22px 18px; } }
+@media (max-width: 640px) { .ws-sheet { padding: 24px 18px; } .ws-boxes { grid-template-columns: 1fr 1fr; } .ws-box-wide { grid-column: span 2; } }
 @media print {
-  @page { margin: 16mm 14mm; }
+  @page { size: A4; margin: 18mm 16mm 18mm; @top-center { content: "– " counter(page) " –"; font: 10pt Arial, sans-serif; } @bottom-right { content: "Project Syllabus"; font: 8pt Arial, sans-serif; color: #555; } }
+  @page :first { @top-center { content: none; } }
   body > *:not(.ws-print) { display: none !important; }
-  body { background: #fff !important; }
+  :root, html, body { background: #fff !important; background-color: #fff !important; color-scheme: light !important; }
   .ws-print { display: block !important; padding: 0; }
-  .ws-key { margin-top: 0; padding-top: 0; border-top: 0; }
+  .ws-cover { min-height: 245mm; display: flex; flex-direction: column; }
+  .ws-cover-foot { margin-top: auto; }
+  .ws-questions { break-before: page; margin-top: 0; }
+  .ws-ms { break-before: page; margin-top: 0; padding-top: 0; border-top: 0; }
+  .ws-controls { display: none !important; }
 }
 `

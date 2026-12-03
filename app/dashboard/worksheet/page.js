@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import { Page, PageHeader } from '@/components/PageShell'
 import Select from '@/components/Select'
@@ -12,13 +13,21 @@ import { getCurrentUser } from '@/lib/auth'
 import { getProfile, getSyllabus } from '@/lib/cache'
 import { accessibleSubjects } from '@/lib/access'
 import { IB_CORE_SUBJECTS } from '@/lib/ib-points'
-import { shownName } from '@/lib/course-levels'
+import { shownName, splitLevel, undecidedLevels } from '@/lib/course-levels'
 import { fetchAll } from '@/lib/fetch-all'
+import { isTeacher } from '@/lib/account'
+import { usePicks, setPicks } from '@/lib/worksheet-picks'
+import { buildEffectiveProgressMap } from '@/lib/decay'
 
 /**
- * Worksheets, for teachers: choose a subject, the topics and how many
- * questions, and print a sheet for class from the question bank, with a mark
- * scheme on its own page at the back. "New set" draws again.
+ * Worksheets, laid out like an exam paper (components/Worksheet.js), for
+ * teachers and students alike.
+ *
+ * Two ways to fill one: "Pick for me" draws from the question bank by topic,
+ * spread across the topics chosen; "My picks" uses the questions hand-picked
+ * in the question bank (teachers). Any question can be swapped for another on
+ * the same topic, or taken out, before printing. Students can start from
+ * their weak topics.
  *
  * Printing: the sheet is drawn a second time straight under <body>, and the
  * print styles hide everything else, so the printout is the sheet alone with
@@ -26,6 +35,7 @@ import { fetchAll } from '@/lib/fetch-all'
  */
 
 const COUNTS = [5, 10, 15, 20, 30]
+const STRONG = new Set(['mastered', 'proficient', 'confident'])
 
 function shuffle(list) {
   const a = [...list]
@@ -51,30 +61,61 @@ function spread(rows, count) {
   return out
 }
 
-export default function WorksheetPage() {
+/** "Higher level", "Standard level", or nothing when the course is whole. */
+function levelLabel(subject, profile) {
+  if (undecidedLevels(profile).includes(subject)) return null
+  const { level } = splitLevel(subject)
+  return level === 'HL' ? 'Higher level' : level === 'SL' ? 'Standard level' : null
+}
+
+function Chips({ value, onChange, options }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold tabular-nums ${value === v ? 'chip-active' : 'chip'}`}>
+          {l}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Worksheets() {
   const router = useRouter()
+  const params = useSearchParams()
   const supabase = useMemo(() => createClient(), [])
   const [profile, setProfile] = useState(null)
+  const [userId, setUserId] = useState(null)
   const [subject, setSubject] = useState('')
   const [rows, setRows] = useState([])
+  const [progress, setProgress] = useState({})
   const [chosen, setChosen] = useState(() => new Set())
   const [count, setCount] = useState(10)
   const [type, setType] = useState('mixed')
   const [answers, setAnswers] = useState(true)
   const [title, setTitle] = useState('')
   const [sheet, setSheet] = useState(null)
+  const [pool, setPool] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [mode, setMode] = useState(params.get('picked') ? 'picked' : 'auto')
+  const picks = usePicks(userId)
+  const teacher = isTeacher(profile)
 
   useEffect(() => {
     let live = true
     ;(async () => {
       const user = await getCurrentUser(supabase)
       if (!user) return router.push('/login')
-      const p = await getProfile(supabase, user.id)
+      const [p, { data: prog }] = await Promise.all([
+        getProfile(supabase, user.id),
+        supabase.from('progress').select('subject, subtopic, status, updated_at, last_correct_at').eq('user_id', user.id),
+      ])
       if (!p) return router.push('/onboarding')
       if (!live) return
+      setUserId(user.id)
       setProfile(p)
+      setProgress(buildEffectiveProgressMap(prog || []))
       setSubject(accessibleSubjects(p).find((s) => !IB_CORE_SUBJECTS.includes(s)) || '')
     })()
     return () => {
@@ -90,7 +131,6 @@ export default function WorksheetPage() {
       if (!live) return
       setRows([...(r || [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)))
       setChosen(new Set())
-      setSheet(null)
     })
     return () => {
       live = false
@@ -98,6 +138,11 @@ export default function WorksheetPage() {
   }, [supabase, subject])
 
   const topics = useMemo(() => [...new Set(rows.map((r) => r.topic).filter(Boolean))], [rows])
+  // Topics with a subtopic tested and not yet strong: where practice pays.
+  const weak = useMemo(
+    () => topics.filter((t) => rows.some((r) => r.topic === t && progress[`${subject}::${r.subtopic}`] && !STRONG.has(progress[`${subject}::${r.subtopic}`]))),
+    [topics, rows, progress, subject]
+  )
   const subjects = profile ? accessibleSubjects(profile).filter((s) => !IB_CORE_SUBJECTS.includes(s)) : []
   const shown = subject ? shownName(subject, profile) : ''
 
@@ -110,12 +155,31 @@ export default function WorksheetPage() {
     })
 
   const make = async () => {
-    if (!subject || busy) return
+    if (busy) return
     setBusy(true)
     setError('')
+
+    if (mode === 'picked') {
+      const { data: full, error: e } = await supabase.from('questions').select('*').in('id', picks)
+      const byId = new Map((full || []).map((q) => [q.id, q]))
+      const questions = picks.map((id) => byId.get(id)).filter(Boolean)
+      setBusy(false)
+      if (e || !questions.length) return setError(e ? 'That did not load. Try again.' : 'Pick some questions in the question bank first.')
+      const subs = [...new Set(questions.map((q) => q.subject))]
+      setPool([])
+      setSheet({
+        title: title.trim() || 'Worksheet',
+        subject: subs.map((s) => shownName(s, profile)).join(' · '),
+        level: subs.length === 1 ? levelLabel(subs[0], profile) : null,
+        questions,
+      })
+      return
+    }
+
+    if (!subject) return setBusy(false)
     const picked = chosen.size ? [...chosen] : topics
     const { data, error: e } = await fetchAll(() => {
-      let q = supabase.from('questions').select('id, topic, question_type').eq('subject', subject).eq('verified', true).is('retired_at', null).in('topic', picked)
+      let q = supabase.from('questions').select('id, topic, question_type').eq('subject', subject).eq('verified', true).in('topic', picked)
       if (type !== 'mixed') q = q.eq('question_type', type)
       return q
     })
@@ -128,95 +192,163 @@ export default function WorksheetPage() {
     const { data: full } = await supabase.from('questions').select('*').in('id', ids)
     const order = new Map(topics.map((t, i) => [t, i]))
     const questions = (full || []).sort((a, b) => (order.get(a.topic) ?? 0) - (order.get(b.topic) ?? 0))
+    setPool(data)
     setSheet({
-      title: title.trim() || (chosen.size === 1 ? picked[0] : `${shown} worksheet`),
+      title: title.trim() || (chosen.size === 1 ? `Worksheet: ${picked[0]}` : 'Worksheet'),
       subject: shown,
+      level: levelLabel(subject, profile),
       questions,
     })
     setBusy(false)
   }
 
+  /** Another question on the same topic, one not on the sheet already. */
+  const swap = async (q) => {
+    const on = new Set(sheet.questions.map((x) => x.id))
+    let options = pool.filter((r) => r.topic === q.topic && !on.has(r.id))
+    if (!options.length) {
+      const { data } = await supabase.from('questions').select('id, topic').eq('subject', q.subject).eq('verified', true).eq('topic', q.topic).eq('question_type', q.question_type).limit(200)
+      options = (data || []).filter((r) => !on.has(r.id))
+    }
+    if (!options.length) return setError('No other question on that topic.')
+    const next = shuffle(options)[0]
+    const { data: full } = await supabase.from('questions').select('*').eq('id', next.id).maybeSingle()
+    if (!full) return
+    setSheet((s) => ({ ...s, questions: s.questions.map((x) => (x.id === q.id ? full : x)) }))
+  }
+
+  const remove = (q) => {
+    setSheet((s) => ({ ...s, questions: s.questions.filter((x) => x.id !== q.id) }))
+    if (mode === 'picked' && userId) setPicks(userId, picks.filter((id) => id !== q.id))
+  }
+
+  const controls = (q) => (
+    <>
+      <button type="button" onClick={() => swap(q)} className="rounded-full border px-3 py-1 text-[12px] font-semibold hover:bg-[#f3f3f3]" style={{ borderColor: '#bbb', color: '#333' }}>
+        Swap
+      </button>
+      <button type="button" onClick={() => remove(q)} className="rounded-full border px-3 py-1 text-[12px] font-semibold hover:bg-[#f3f3f3]" style={{ borderColor: '#bbb', color: '#333' }}>
+        Remove
+      </button>
+    </>
+  )
+
   return (
     <DashboardLayout profile={profile}>
       <style>{SHEET_CSS}</style>
       <Page width="wide">
-        <PageHeader eyebrow="For your class" title="Worksheets" subtitle="Questions from the bank, ready to print, with the mark scheme on its own page at the back." friends={false} />
+        <PageHeader
+          eyebrow={teacher ? 'For your class' : 'Practise on paper'}
+          title="Worksheets"
+          subtitle={
+            teacher
+              ? 'Exam-style worksheets from the question bank, ready to print, with the markscheme at the back.'
+              : 'Print an exam-style worksheet on any topic, do it on paper, then mark it yourself with the markscheme at the back.'
+          }
+          friends={!teacher}
+        />
 
         <div className="grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
           <aside className="flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
-            <div>
-              <p className="label">Subject</p>
-              <Select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full">
-                {subjects.map((s) => (
-                  <option key={s} value={s}>
-                    {shownName(s, profile)}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {(teacher || picks.length > 0) && (
+              <Chips
+                value={mode}
+                onChange={setMode}
+                options={[
+                  ['auto', 'Pick for me'],
+                  ['picked', `My picks (${picks.length})`],
+                ]}
+              />
+            )}
 
-            <div>
-              <div className="flex items-baseline justify-between">
-                <p className="label">Topics</p>
-                <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
-                  {chosen.size ? `${chosen.size} chosen` : 'All of them'}
-                </span>
-              </div>
-              <ul className="max-h-[300px] overflow-y-auto rounded-[12px] border p-1.5" style={{ borderColor: 'var(--border-strong)' }}>
-                {topics.map((t) => (
-                  <li key={t}>
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-[8px] px-2 py-2 text-[13px] hover:bg-[var(--surface-sunken)]">
-                      <input type="checkbox" checked={chosen.has(t)} onChange={() => toggle(t)} className="mt-[2px] h-[15px] w-[15px] shrink-0 accent-[var(--brand)]" />
-                      <span>{t}</span>
-                    </label>
-                  </li>
-                ))}
-                {!topics.length && (
-                  <li className="px-2 py-3 text-[13px]" style={{ color: 'var(--text-faint)' }}>
-                    {subject ? 'Loading topics…' : 'No subjects open yet.'}
-                  </li>
+            {mode === 'picked' ? (
+              <div className="rounded-[12px] border p-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-body)' }}>
+                {picks.length
+                  ? `${picks.length} question${picks.length === 1 ? '' : 's'} picked in the question bank, in the order you picked them.`
+                  : 'Nothing picked yet.'}{' '}
+                <Link href="/dashboard/questions" className="font-semibold text-[var(--brand)] hover:underline">
+                  {picks.length ? 'Pick more' : 'Open the question bank'}
+                </Link>
+                {picks.length > 0 && (
+                  <button type="button" onClick={() => setPicks(userId, [])} className="ml-3 font-medium hover:underline" style={{ color: 'var(--text-faint)' }}>
+                    Clear
+                  </button>
                 )}
-              </ul>
-            </div>
-
-            <div>
-              <p className="label">Questions</p>
-              <div className="flex flex-wrap gap-1.5">
-                {COUNTS.map((n) => (
-                  <button key={n} type="button" aria-pressed={count === n} onClick={() => setCount(n)} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold tabular-nums ${count === n ? 'chip-active' : 'chip'}`}>
-                    {n}
-                  </button>
-                ))}
               </div>
-            </div>
+            ) : (
+              <>
+                <div>
+                  <p className="label">Subject</p>
+                  <Select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full">
+                    {subjects.map((s) => (
+                      <option key={s} value={s}>
+                        {shownName(s, profile)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
 
-            <div>
-              <p className="label">Type</p>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  ['mixed', 'Mixed'],
-                  ['mcq', 'Multiple choice'],
-                  ['short_answer', 'Written'],
-                ].map(([v, l]) => (
-                  <button key={v} type="button" aria-pressed={type === v} onClick={() => setType(v)} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${type === v ? 'chip-active' : 'chip'}`}>
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="label">Topics</p>
+                    <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
+                      {chosen.size ? `${chosen.size} chosen` : 'All of them'}
+                    </span>
+                  </div>
+                  {!teacher && weak.length > 0 && (
+                    <button type="button" onClick={() => setChosen(new Set(weak))} className="mb-2 text-[12.5px] font-semibold text-[var(--brand)] hover:underline">
+                      Use my weak topics ({weak.length})
+                    </button>
+                  )}
+                  <ul className="max-h-[300px] overflow-y-auto rounded-[12px] border p-1.5" style={{ borderColor: 'var(--border-strong)' }}>
+                    {topics.map((t) => (
+                      <li key={t}>
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-[8px] px-2 py-2 text-[13px] hover:bg-[var(--surface-sunken)]">
+                          <input type="checkbox" checked={chosen.has(t)} onChange={() => toggle(t)} className="mt-[2px] h-[15px] w-[15px] shrink-0 accent-[var(--brand)]" />
+                          <span>{t}</span>
+                        </label>
+                      </li>
+                    ))}
+                    {!topics.length && (
+                      <li className="px-2 py-3 text-[13px]" style={{ color: 'var(--text-faint)' }}>
+                        {subject ? 'Loading topics…' : 'No subjects open yet.'}
+                      </li>
+                    )}
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="label">Questions</p>
+                  <Chips value={count} onChange={setCount} options={COUNTS.map((n) => [n, n])} />
+                </div>
+
+                <div>
+                  <p className="label">Type</p>
+                  <Chips
+                    value={type}
+                    onChange={setType}
+                    options={[
+                      ['mixed', 'Mixed'],
+                      ['mcq', 'Multiple choice'],
+                      ['short_answer', 'Written'],
+                    ]}
+                  />
+                </div>
+              </>
+            )}
 
             <div>
               <p className="label">Title</p>
-              <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 80))} placeholder={`${shown || 'Subject'} worksheet`} className="input w-full" />
+              <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 80))} placeholder="Worksheet" className="input w-full" />
             </div>
 
             <label className="flex cursor-pointer items-center gap-2.5 text-[13.5px]">
               <input type="checkbox" checked={answers} onChange={(e) => setAnswers(e.target.checked)} className="h-[15px] w-[15px] accent-[var(--brand)]" />
-              Mark scheme at the back
+              Markscheme at the back
             </label>
 
-            <button type="button" onClick={make} disabled={!subject || busy} className="btn btn-solid control-lg w-full disabled:opacity-50">
-              {busy ? 'Choosing questions…' : sheet ? 'New set' : 'Make worksheet'}
+            <button type="button" onClick={make} disabled={busy || (mode === 'auto' ? !subject : !picks.length)} className="btn btn-solid control-lg w-full disabled:opacity-50">
+              {busy ? 'Making it…' : sheet ? 'Make it again' : 'Make worksheet'}
             </button>
             {error && <p className="text-[12.5px] text-[var(--status-weak)]">{error}</p>}
           </aside>
@@ -229,11 +361,13 @@ export default function WorksheetPage() {
                     Print or save as PDF
                   </button>
                   <span className="text-[12.5px]" style={{ color: 'var(--text-faint)' }}>
-                    {sheet.questions.length < count ? `Only ${sheet.questions.length} questions for that choice.` : 'Not happy with one? Make a new set.'}
+                    {mode === 'auto' && sheet.questions.length < count
+                      ? `Only ${sheet.questions.length} questions for that choice.`
+                      : 'Swap or remove any question before you print.'}
                   </span>
                 </div>
-                <div className="ws-paper elev rounded-[14px] border" style={{ borderColor: 'var(--border-strong)' }}>
-                  <Sheet sheet={sheet} answers={answers} />
+                <div className="ws-paper elev overflow-hidden rounded-[14px] border" style={{ borderColor: 'var(--border-strong)' }}>
+                  <Sheet sheet={sheet} answers={answers} controls={controls} />
                 </div>
                 {typeof document !== 'undefined' && createPortal(<Sheet sheet={sheet} answers={answers} print />, document.body)}
               </>
@@ -242,7 +376,7 @@ export default function WorksheetPage() {
                 <div className="max-w-sm">
                   <p className="text-[15px] font-semibold">Your worksheet appears here</p>
                   <p className="mt-1.5 text-[13.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                    Choose topics, or leave them all, pick how many questions, and press Make worksheet. Every question comes from the checked bank.
+                    A cover with the instructions, the questions with space to answer, and the markscheme on its own pages.
                   </p>
                 </div>
               </div>
@@ -251,5 +385,13 @@ export default function WorksheetPage() {
         </div>
       </Page>
     </DashboardLayout>
+  )
+}
+
+export default function WorksheetPage() {
+  return (
+    <Suspense>
+      <Worksheets />
+    </Suspense>
   )
 }

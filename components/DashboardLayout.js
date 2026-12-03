@@ -65,7 +65,8 @@ const NAV_GROUPS = [
         Icon: IconSubjects,
         match: (p) => p.startsWith('/dashboard/syllabus') || p === '/dashboard/subjects',
       },
-      { href: '/dashboard/worksheet', label: 'Worksheets', teacher: true, Icon: IconSheet, match: (p) => p.startsWith('/dashboard/worksheet') },
+      { href: '/dashboard/questions', label: 'Question Bank', teacher: true, Icon: IconBank, match: (p) => p.startsWith('/dashboard/questions') },
+      { href: '/dashboard/worksheet', label: 'Worksheets', Icon: IconSheet, match: (p) => p.startsWith('/dashboard/worksheet') },
       { href: '/dashboard/notebooks', label: 'Notebooks', Icon: IconNotebook, match: (p) => p.startsWith('/dashboard/notebooks') },
       { href: '/dashboard/flashcards', label: 'Flashcards', Icon: IconCards, match: (p) => p === '/dashboard/flashcards' },
       { href: '/dashboard/test', label: 'Tests', Icon: IconTest, match: (p) => p === '/dashboard/test' || p.startsWith('/dashboard/quiz') },
@@ -91,7 +92,17 @@ const NAV_GROUPS = [
   },
 ]
 
-/** A sheet with lines: worksheets, for teachers. */
+/** Stacked cards: the open question bank, for teachers. */
+function IconBank({ width = 17, height = 17, style }) {
+  return (
+    <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
+      <rect x="4" y="9" width="16" height="11" rx="2" />
+      <path d="M6.5 6h11M9 3h6" />
+    </svg>
+  )
+}
+
+/** A sheet with lines: worksheets. */
 function IconSheet({ width = 17, height = 17, style }) {
   return (
     <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>

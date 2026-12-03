@@ -5,10 +5,11 @@
  * production.
  *
  *   (none)     the teacher home
- *   ?sheet=1   a worksheet as it prints
+ *   ?sheet=1   a worksheet (print the page to see it as it prints)
  */
 
-import { Suspense } from 'react'
+import { Suspense, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { notFound, useSearchParams } from 'next/navigation'
 import TeacherHome from '@/components/TeacherHome'
 import Sheet, { SHEET_CSS } from '@/components/Worksheet'
@@ -26,7 +27,8 @@ const PROFILE = {
 }
 
 const SHEET = {
-  title: 'Cell biology',
+  title: 'Worksheet: Cell biology',
+  level: 'Higher level',
   subject: 'Biology',
   questions: [
     {
@@ -76,8 +78,11 @@ const SHEET = {
   ],
 }
 
+const noop = () => () => {}
+
 function Preview() {
   const params = useSearchParams()
+  const client = useSyncExternalStore(noop, () => true, () => false)
   if (params.get('sheet')) {
     return (
       <main className="min-h-screen px-4 py-10" style={{ background: 'var(--bg)' }}>
@@ -85,6 +90,7 @@ function Preview() {
         <div className="ws-paper mx-auto max-w-3xl rounded-[14px] border" style={{ borderColor: 'var(--border-strong)' }}>
           <Sheet sheet={SHEET} answers />
         </div>
+        {client && createPortal(<Sheet sheet={SHEET} answers print />, document.body)}
       </main>
     )
   }

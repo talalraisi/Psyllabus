@@ -35,6 +35,12 @@ const ICONS = {
       <path d="M6 3.5v17M9.5 8h6M9.5 11.5h4" />
     </>
   ),
+  bank: (
+    <>
+      <rect x="4" y="9" width="16" height="11" rx="2" />
+      <path d="M6.5 6h11M9 3h6" />
+    </>
+  ),
   paper: (
     <>
       <path d="M7 3.5h10v17H7z" />
@@ -58,7 +64,13 @@ export default function TeacherHome({ profile }) {
       href: '/dashboard/worksheet',
       icon: <Icon name="sheet" />,
       title: 'Make a worksheet',
-      line: 'Pick topics and how many questions. Print it for class, with a mark scheme at the back.',
+      line: 'Laid out like an exam paper: cover, instructions, answer lines and the markscheme at the back. Ready to print.',
+    },
+    {
+      href: '/dashboard/questions',
+      icon: <Icon name="bank" />,
+      title: 'Question bank',
+      line: 'Every checked question with its answer and markscheme. Search, filter and hand-pick a worksheet.',
     },
     {
       href: '/dashboard/syllabi',

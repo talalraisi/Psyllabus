@@ -124,6 +124,14 @@ export default function WaysToStudy({ profile, focus }) {
       locked: !syllabi,
       fresh: true,
     },
+    {
+      key: 'worksheet',
+      title: 'Worksheets',
+      line: 'An exam-style sheet on any topic to print and do on paper, with the markscheme.',
+      href: '/dashboard/worksheet',
+      Icon: NoteIcon,
+      fresh: true,
+    },
   ]
 
   return (
