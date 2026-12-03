@@ -33,15 +33,40 @@ export function upcomingSessions(now = new Date()) {
 // syllabus here; the others are told so and can ask to hear when it arrives.
 export const CURRICULUM_CHOICES = ['IB', 'A-Level', 'AP']
 
-export default function StartStep({ curriculum, offered, gradYear, session, email, onCurriculum, onYear, onSession, onWaitlist, onContinue, now }) {
+export default function StartStep({ curriculum, offered, gradYear, session, email, teacher = false, onTeacher, onCurriculum, onYear, onSession, onWaitlist, onContinue, now }) {
   const [sessions] = useState(() => upcomingSessions(now))
   const [waitlist, setWaitlist] = useState('') // '', 'sending', 'sent', 'error'
 
   return (
     <>
+    {/* Teachers use it for their own teaching; there is no link to students. */}
+    {onTeacher && (
+      <div className="mb-7">
+        <p className="label" id="who-label">
+          I am a
+        </p>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="who-label">
+          {[
+            [false, 'Student'],
+            [true, 'Teacher'],
+          ].map(([t, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={teacher === t}
+              onClick={() => onTeacher(t)}
+              className={`rounded-full border py-3 text-[13.5px] font-semibold transition-colors duration-150 ${teacher === t ? 'chip-active' : 'chip hover:border-border-strong'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+
     <div className="mb-7">
       <p className="label" id="curriculum-label">
-        Which curriculum are you studying?
+        {teacher ? 'Which curriculum do you teach?' : 'Which curriculum are you studying?'}
       </p>
       <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="curriculum-label">
         {CURRICULUM_CHOICES.map((c) => (
@@ -62,7 +87,7 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
       </div>
     </div>
 
-    {curriculum && (
+    {curriculum && !teacher && (
       <div className="mb-7 step-enter">
         <p className="label" id="gradyear-label">
           What year do you graduate?
@@ -90,7 +115,7 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
       </div>
     )}
 
-    {offered && gradYear && (
+    {offered && gradYear && !teacher && (
       <div className="mb-8 step-enter">
         <p className="label" id="session-label">
           Which exam session do you sit?
@@ -130,15 +155,15 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
         ) : (
           <button
             type="button"
-            disabled={!gradYear || waitlist === 'sending'}
+            disabled={(!gradYear && !teacher) || waitlist === 'sending'}
             onClick={async () => {
               setWaitlist('sending')
-              const ok = await onWaitlist(`Curriculum: ${curriculum}. Graduating ${gradYear}.`)
+              const ok = await onWaitlist(teacher ? `Curriculum: ${curriculum}. Teacher.` : `Curriculum: ${curriculum}. Graduating ${gradYear}.`)
               setWaitlist(ok ? 'sent' : 'error')
             }}
             className="btn btn-solid control-md mt-4 w-full"
           >
-            {waitlist === 'sending' ? 'Saving…' : gradYear ? 'Tell me when it is ready' : 'Pick your graduation year first'}
+            {waitlist === 'sending' ? 'Saving…' : gradYear || teacher ? 'Tell me when it is ready' : 'Pick your graduation year first'}
           </button>
         )}
         {waitlist === 'error' && (
@@ -150,7 +175,7 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
     ) : (
       <button
         onClick={onContinue}
-        disabled={!offered || !gradYear || !session}
+        disabled={!offered || (!teacher && (!gradYear || !session))}
         className="btn btn-solid control-lg w-full text-base">
         Continue
       </button>

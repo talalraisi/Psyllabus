@@ -33,6 +33,7 @@ import { SyllabiProvider } from '@/components/syllabi/SyllabiDrawer'
 import ThemeToggle from '@/components/ThemeToggle'
 import { StreakChip } from '@/components/Streak'
 import FriendsButton from '@/components/FriendsButton'
+import { isTeacher } from '@/lib/account'
 import BetaBadge, { WithBeta } from '@/components/BetaBadge'
 import { Chevron } from '@/components/Select'
 
@@ -52,7 +53,7 @@ const NAV_GROUPS = [
         Icon: ({ width, style }) => <SyllabiMark size={width} style={{ ...style, color: 'var(--brand)' }} />,
         match: (p) => p.startsWith('/dashboard/syllabi'),
       },
-      { href: '/dashboard/friends', label: 'Friends', Icon: IconFriends, match: (p) => p === '/dashboard/friends' },
+      { href: '/dashboard/friends', label: 'Friends', student: true, Icon: IconFriends, match: (p) => p === '/dashboard/friends' },
     ],
   },
   {
@@ -64,17 +65,18 @@ const NAV_GROUPS = [
         Icon: IconSubjects,
         match: (p) => p.startsWith('/dashboard/syllabus') || p === '/dashboard/subjects',
       },
+      { href: '/dashboard/worksheet', label: 'Worksheets', teacher: true, Icon: IconSheet, match: (p) => p.startsWith('/dashboard/worksheet') },
       { href: '/dashboard/notebooks', label: 'Notebooks', Icon: IconNotebook, match: (p) => p.startsWith('/dashboard/notebooks') },
       { href: '/dashboard/flashcards', label: 'Flashcards', Icon: IconCards, match: (p) => p === '/dashboard/flashcards' },
       { href: '/dashboard/test', label: 'Tests', Icon: IconTest, match: (p) => p === '/dashboard/test' || p.startsWith('/dashboard/quiz') },
       { href: '/dashboard/papers', label: 'Exam Papers', Icon: IconPaper, match: (p) => p === '/dashboard/papers' || p.startsWith('/dashboard/paper/') },
-      { href: '/dashboard/mistakes', label: 'Redemption', Icon: IconReview, match: (p) => p === '/dashboard/mistakes' },
+      { href: '/dashboard/mistakes', label: 'Redemption', student: true, Icon: IconReview, match: (p) => p === '/dashboard/mistakes' },
     ],
   },
   {
     label: 'Plan',
     items: [
-      { href: '/dashboard/study-plan', label: 'Study Plan', Icon: IconStudyPlan, match: (p) => p === '/dashboard/study-plan' },
+      { href: '/dashboard/study-plan', label: 'Study Plan', student: true, Icon: IconStudyPlan, match: (p) => p === '/dashboard/study-plan' },
       { href: '/dashboard/calendar', label: 'Calendar', Icon: IconCalendar, match: (p) => p === '/dashboard/calendar' },
       { href: '/dashboard/todo', label: 'To-do', Icon: IconTodo, match: (p) => p === '/dashboard/todo', badge: 'todo' },
     ],
@@ -82,12 +84,22 @@ const NAV_GROUPS = [
   {
     label: 'Progress',
     items: [
-      { href: '/dashboard/map', label: 'Progress', Icon: IconOrbit, match: (p) => p === '/dashboard/map' || p === '/dashboard/progress' || p === '/dashboard/Heatmap' },
-      { href: '/dashboard/analytics', label: 'Analytics', Icon: IconAnalytics, match: (p) => p === '/dashboard/analytics' },
-      { href: '/dashboard/prediction', label: 'Predicted Grade', Icon: IconTarget, match: (p) => p === '/dashboard/prediction' },
+      { href: '/dashboard/map', label: 'Progress', student: true, Icon: IconOrbit, match: (p) => p === '/dashboard/map' || p === '/dashboard/progress' || p === '/dashboard/Heatmap' },
+      { href: '/dashboard/analytics', label: 'Analytics', student: true, Icon: IconAnalytics, match: (p) => p === '/dashboard/analytics' },
+      { href: '/dashboard/prediction', label: 'Predicted Grade', student: true, Icon: IconTarget, match: (p) => p === '/dashboard/prediction' },
     ],
   },
 ]
+
+/** A sheet with lines: worksheets, for teachers. */
+function IconSheet({ width = 17, height = 17, style }) {
+  return (
+    <svg width={width} height={height} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M8.5 12.5h7M8.5 16h5" />
+    </svg>
+  )
+}
 
 /** A bound book with a page marker: notebooks. */
 function IconNotebook({ width = 17, height = 17, style }) {
@@ -384,7 +396,7 @@ export default function DashboardLayout({ children, profile }) {
 
       {/* The streak, on every page: a reason to come back, in the corner of
           the eye rather than in a pop-up. */}
-      {profile && (
+      {profile && !isTeacher(profile) && (
         <div className="shrink-0 px-3 pb-2">
           <StreakChip profile={profile} expanded={open} />
         </div>
@@ -394,7 +406,11 @@ export default function DashboardLayout({ children, profile }) {
 
       <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-2" aria-label="Main">
         {NAV_GROUPS.map((group, g) => {
-          const items = group.items.filter((item) => !item.ibOnly || !profile || profile.curriculum === 'IB')
+          // A teacher sees the teaching tools, not a student's plan and progress.
+          const teacher = isTeacher(profile)
+          const items = group.items.filter(
+            (item) => (!item.ibOnly || !profile || profile.curriculum === 'IB') && !(teacher && item.student) && !(item.teacher && !teacher)
+          )
           if (!items.length) return null
           // Folding is for the open menu. The rail always shows every icon:
           // folded away there, a group left nothing but a rule.
@@ -612,7 +628,7 @@ export default function DashboardLayout({ children, profile }) {
           </WithBeta>
         </Link>
         <span className="ml-auto">
-          <FriendsButton />
+          {!isTeacher(profile) && <FriendsButton />}
         </span>
       </header>
 

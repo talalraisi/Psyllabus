@@ -19,7 +19,7 @@ const GETS = [
 ]
 
 const DOES_NOT = [
-  'There is no teacher account and no class dashboard.',
+  'There is no class dashboard. Teachers can have their own account to plan and print worksheets, but it is never linked to a student.',
   'Nobody at the school sees anybody’s results, including yours.',
   'No league tables, no flags to a form tutor, no exports of who is behind.',
 ]

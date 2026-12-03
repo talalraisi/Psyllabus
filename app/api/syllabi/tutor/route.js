@@ -82,7 +82,8 @@ export async function POST(request) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('plan, is_admin, access_expires_at, subjects, curriculum')
+    // '*' rather than a list, so it works before 113 adds account_type.
+    .select('*')
     .eq('id', user.id)
     .maybeSingle()
   // No plan check here: every account has ten free messages, and the claim
@@ -152,7 +153,7 @@ export async function POST(request) {
       model,
       max_tokens: MAX_OUTPUT,
       output_config: { effort: 'medium' },
-      system: tutorSystem({ curriculum: profile.curriculum, subject, topic, rows }),
+      system: tutorSystem({ curriculum: profile.curriculum, subject, topic, rows, teacher: profile.account_type === 'teacher' }),
       messages,
     },
     { signal: request.signal }

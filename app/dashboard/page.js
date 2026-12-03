@@ -38,6 +38,8 @@ import { ReminderPrompt } from '@/components/Reminders'
 import WelcomeTour, { tourDone, resetTour } from '@/components/WelcomeTour'
 import MapPreview from '@/components/map/MapPreview'
 import { shownName } from '@/lib/course-levels'
+import { isTeacher } from '@/lib/account'
+import TeacherHome from '@/components/TeacherHome'
 
 function greeting(now) {
   const hour = now.getHours()
@@ -227,6 +229,12 @@ export default function Dashboard() {
       }
 
       setProfile(profileData)
+      // A teacher's home is their own (components/TeacherHome.js): none of
+      // the student's progress, plan or streak is loaded for it.
+      if (isTeacher(profileData)) {
+        setLoading(false)
+        return
+      }
       const subjects = profileData.subjects || []
 
       const syllabusRows = await getSyllabus(supabase, subjects)
@@ -318,6 +326,8 @@ export default function Dashboard() {
       </DashboardLayout>
     )
   }
+
+  if (isTeacher(profile)) return <TeacherHome profile={profile} />
 
   const firstName = profile.full_name?.split(' ')[0] || 'there'
   const allSubjects = profile.subjects || []

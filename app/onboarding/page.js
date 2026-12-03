@@ -41,6 +41,9 @@ export default function Onboarding() {
   // Courses picked with "Not sure": filed whole (HL holds all of SL) and
   // shown with no level, until the student knows which they take.
   const [undecided, setUndecided] = useState([])
+  // Teachers use it for their own teaching (lib/account.js): subjects are
+  // whole courses, and there are no grades or exam session to ask for.
+  const [teacher, setTeacher] = useState(false)
   const shown = (s) => (undecided.includes(s) ? splitLevel(s).base : s)
   const [targetGrades, setTargetGrades] = useState({})
   // The grade predicted now, where the student has one. Optional.
@@ -197,7 +200,13 @@ export default function Onboarding() {
         setGradYear(profile.grad_year ? String(profile.grad_year) : '')
         setSession(profile.exam_session || '')
         setSelectedSubjects(subjects.filter((s) => !IB_CORE_SUBJECTS.includes(s)))
-        // Read on its own, so a database without the column yet still loads.
+        // Each read on its own, so a database without the column yet still loads.
+        supabase
+          .from('profiles')
+          .select('account_type')
+          .eq('id', user.id)
+          .maybeSingle()
+          .then(({ data }) => !cancelled && setTeacher(data?.account_type === 'teacher'))
         supabase
           .from('profiles')
           .select('undecided_levels')
@@ -283,10 +292,10 @@ export default function Onboarding() {
         ...extra,
         updated_at: new Date().toISOString()
       })
-      let { error } = await save({ undecided_levels: levels })
-      // Before 112-undecided-levels.sql is applied the column is not there:
-      // save the rest rather than nothing.
-      if (error && /undecided_levels/.test(error.message || '')) ({ error } = await save({}))
+      let { error } = await save({ undecided_levels: levels, account_type: teacher ? 'teacher' : 'student' })
+      // Before 112 and 113 are applied those columns are not there: save the
+      // rest rather than nothing.
+      if (error && /undecided_levels|account_type/.test(error.message || '')) ({ error } = await save({}))
 
       if (error) {
         console.error('Profile save error:', error)
@@ -507,6 +516,14 @@ export default function Onboarding() {
               gradYear={gradYear}
               session={session}
               email={account?.email}
+              teacher={teacher}
+              onTeacher={(t) => {
+                setTeacher(t)
+                // A teacher takes whole courses: what was picked by level goes.
+                setSelectedSubjects([])
+                setUndecided([])
+                setTargetGrades({})
+              }}
               onCurriculum={(c) => {
                 setCurriculum(c)
                 setSelectedSubjects([])
@@ -534,12 +551,13 @@ export default function Onboarding() {
             style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
           >
             <h1 className="text-[clamp(1.5rem,3vw,1.9rem)] font-semibold leading-[1.15] tracking-[-0.03em]">
-              Select your subjects
+              {teacher ? 'The subjects you teach' : 'Select your subjects'}
             </h1>
             <p className="mt-3 text-[14.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              {curriculum === 'IB' && 'Pick the subjects you take, up to six. Not every IB subject is here yet, so add the ones that are. Theory of Knowledge and the Extended Essay are added for you.'}
-              {curriculum === 'AP' && 'Select the AP courses you are taking.'}
-              {curriculum === 'A-Level' && 'Most students take 3-4 A-Level subjects.'}
+              {teacher && 'Each one is the whole course, every level, with the higher-level parts marked.'}
+              {!teacher && curriculum === 'IB' && 'Pick the subjects you take, up to six. Not every IB subject is here yet, so add the ones that are. Theory of Knowledge and the Extended Essay are added for you.'}
+              {!teacher && curriculum === 'AP' && 'Select the AP courses you are taking.'}
+              {!teacher && curriculum === 'A-Level' && 'Most students take 3-4 A-Level subjects.'}
             </p>
             {/* Said before the choice, not after it — but once, in a line.
                 Two paragraphs of warning before anybody has chosen anything
@@ -662,6 +680,7 @@ export default function Onboarding() {
                             onClick={() => {
                               if (chosen) toggleSubject(chosen)
                               else if (single) toggleSubject(single)
+                              else if (teacher) pickLevel(wholeCourse(course), true)
                               else setLevelFor(course.base)
                             }}
                             aria-pressed={!!chosen}
@@ -743,11 +762,15 @@ export default function Onboarding() {
             style={{ borderColor: 'var(--border-strong)', background: 'var(--surface)' }}
           >
             <h1 className="text-[clamp(1.5rem,3vw,1.9rem)] font-semibold leading-[1.15] tracking-[-0.03em]">
-              Set your target grades
+              {teacher ? 'Almost done' : 'Set your target grades'}
             </h1>
             <p className="mb-8 mt-3 text-[14.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              Where you honestly intend to land. Raise them whenever you get there. Optional: skip any you have not decided.
+              {teacher
+                ? 'Your account is just for you: it is not linked to any student, and no student’s results are shared with it.'
+                : 'Where you honestly intend to land. Raise them whenever you get there. Optional: skip any you have not decided.'}
             </p>
+
+            {!teacher && (<>
 
             {/* What the two numbers are, said once, quietly, then as the
                 column heads above the boxes. */}
@@ -852,6 +875,8 @@ export default function Onboarding() {
               </div>
             )}
 
+            </>)}
+
             {/* The consent that the sign-up form asks for, for the people who
                 never saw that form. It is the last thing before the account
                 starts being used, and it is recorded with its wording. */}
@@ -905,7 +930,7 @@ export default function Onboarding() {
                 onClick={handleFinish}
                 disabled={loading || !consentComplete}
                 className="btn btn-solid control-lg flex-1 text-base">
-                {loading ? 'Setting up…' : anyTargets ? 'Continue' : 'Skip for now'}
+                {loading ? 'Setting up…' : anyTargets || teacher ? 'Continue' : 'Skip for now'}
               </button>
             </div>
           </div>

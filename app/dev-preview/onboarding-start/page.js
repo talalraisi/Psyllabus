@@ -14,6 +14,7 @@ export default function OnboardingStartPreview() {
   const [gradYear, setGradYear] = useState('')
   const [session, setSession] = useState('')
   const [went, setWent] = useState('')
+  const [teacher, setTeacher] = useState(false)
   if (!ENABLED) notFound()
   return (
     <main className="min-h-screen px-4 py-10" style={{ background: 'var(--bg)' }}>
@@ -24,6 +25,8 @@ export default function OnboardingStartPreview() {
           gradYear={gradYear}
           session={session}
           email="student@example.com"
+          teacher={teacher}
+          onTeacher={setTeacher}
           onCurriculum={setCurriculum}
           onYear={(y, s) => {
             setGradYear(y)
