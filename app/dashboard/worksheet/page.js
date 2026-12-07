@@ -16,7 +16,9 @@ import { IB_CORE_SUBJECTS } from '@/lib/ib-points'
 import { shownName, splitLevel, undecidedLevels } from '@/lib/course-levels'
 import { fetchAll } from '@/lib/fetch-all'
 import { isTeacher } from '@/lib/account'
-import { usePicks, setPicks } from '@/lib/worksheet-picks'
+import { usePicks, setPicks, togglePick, MAX_PICKS } from '@/lib/worksheet-picks'
+import BankQuestion from '@/components/BankQuestion'
+import { displaySubtopic } from '@/lib/progress'
 import { buildEffectiveProgressMap } from '@/lib/decay'
 
 /**
@@ -99,6 +101,16 @@ function Worksheets() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState(params.get('picked') ? 'picked' : 'auto')
+  // Choosing questions yourself: every question on a topic, each to put on
+  // the worksheet or leave off. `view` flips between that list and the sheet.
+  const [pickTopic, setPickTopic] = useState('')
+  const [pickSub, setPickSub] = useState('')
+  const [pickType, setPickType] = useState('all')
+  const [bank, setBank] = useState([])
+  const [bankTotal, setBankTotal] = useState(null)
+  const [bankPage, setBankPage] = useState(0)
+  const [bankBusy, setBankBusy] = useState(false)
+  const [view, setView] = useState('choose')
   const picks = usePicks(userId)
   const teacher = isTeacher(profile)
 
@@ -129,8 +141,12 @@ function Worksheets() {
     let live = true
     getSyllabus(supabase, [subject]).then((r) => {
       if (!live) return
-      setRows([...(r || [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)))
+      const sorted = [...(r || [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      setRows(sorted)
       setChosen(new Set())
+      setPickTopic(sorted[0]?.topic || '')
+      setPickSub('')
+      setBankPage(0)
     })
     return () => {
       live = false
@@ -138,6 +154,52 @@ function Worksheets() {
   }, [supabase, subject])
 
   const topics = useMemo(() => [...new Set(rows.map((r) => r.topic).filter(Boolean))], [rows])
+  const pickSubs = useMemo(() => rows.filter((r) => r.topic === pickTopic).map((r) => r.subtopic), [rows, pickTopic])
+
+  const bankQuery = (cols, opts) => {
+    let q = supabase.from('questions').select(cols, opts).eq('subject', subject).eq('verified', true).eq('topic', pickTopic)
+    if (pickSub) q = q.eq('subtopic', pickSub)
+    if (pickType !== 'all') q = q.eq('question_type', pickType)
+    return q
+  }
+
+  // Every question on the chosen topic, twenty at a time.
+  useEffect(() => {
+    if (mode !== 'picked' || !subject || !pickTopic) return
+    let live = true
+    ;(async () => {
+      setBankBusy(true)
+      const { data, count: n } = await bankQuery(
+        'id, subject, topic, subtopic, question_type, stem, options, correct_answer, accepted_answers, explanation, marks, markscheme, stimulus, stimulus_kind, figure',
+        { count: 'exact' }
+      )
+        .order('subtopic')
+        .order('id')
+        .range(bankPage * 20, bankPage * 20 + 19)
+      if (!live) return
+      setBank((prev) => (bankPage === 0 ? data || [] : [...prev, ...(data || [])]))
+      setBankTotal(n ?? null)
+      setBankBusy(false)
+    })()
+    return () => {
+      live = false
+    }
+    // bankQuery reads exactly these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, supabase, subject, pickTopic, pickSub, pickType, bankPage])
+
+  /** Put every question on this topic on the worksheet (up to the most a sheet holds). */
+  const addAll = async () => {
+    const { data } = await fetchAll(() => bankQuery('id'))
+    const ids = (data || []).map((r) => r.id)
+    const next = [...picks, ...ids.filter((id) => !picks.includes(id))]
+    if (next.length > MAX_PICKS) setError(`A worksheet holds ${MAX_PICKS} questions, so the first ${MAX_PICKS} are on it.`)
+    setPicks(userId, next)
+  }
+  const removeAll = () => {
+    const here = new Set(bank.map((q) => q.id))
+    setPicks(userId, picks.filter((id) => !here.has(id)))
+  }
   // Topics with a subtopic tested and not yet strong: where practice pays.
   const weak = useMemo(
     () => topics.filter((t) => rows.some((r) => r.topic === t && progress[`${subject}::${r.subtopic}`] && !STRONG.has(progress[`${subject}::${r.subtopic}`]))),
@@ -164,7 +226,8 @@ function Worksheets() {
       const byId = new Map((full || []).map((q) => [q.id, q]))
       const questions = picks.map((id) => byId.get(id)).filter(Boolean)
       setBusy(false)
-      if (e || !questions.length) return setError(e ? 'That did not load. Try again.' : 'Pick some questions in the question bank first.')
+      setView('sheet')
+      if (e || !questions.length) return setError(e ? 'That did not load. Try again.' : 'Tick some questions first.')
       const subs = [...new Set(questions.map((q) => q.subject))]
       setPool([])
       setSheet({
@@ -252,43 +315,81 @@ function Worksheets() {
 
         <div className="grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
           <aside className="flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
-            {(teacher || picks.length > 0) && (
-              <Chips
-                value={mode}
-                onChange={setMode}
-                options={[
-                  ['auto', 'Pick for me'],
-                  ['picked', `My picks (${picks.length})`],
-                ]}
-              />
-            )}
+            <Chips
+              value={mode}
+              onChange={(m) => {
+                setMode(m)
+                setView('choose')
+                setError('')
+              }}
+              options={[
+                ['auto', 'Pick for me'],
+                ['picked', `Choose questions (${picks.length})`],
+              ]}
+            />
+
+            <div>
+              <p className="label">Subject</p>
+              <Select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full">
+                {subjects.map((s) => (
+                  <option key={s} value={s}>
+                    {shownName(s, profile)}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
             {mode === 'picked' ? (
-              <div className="rounded-[12px] border p-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-body)' }}>
-                {picks.length
-                  ? `${picks.length} question${picks.length === 1 ? '' : 's'} picked in the question bank, in the order you picked them.`
-                  : 'Nothing picked yet.'}{' '}
-                <Link href="/dashboard/questions" className="font-semibold text-[var(--brand)] hover:underline">
-                  {picks.length ? 'Pick more' : 'Open the question bank'}
-                </Link>
-                {picks.length > 0 && (
-                  <button type="button" onClick={() => setPicks(userId, [])} className="ml-3 font-medium hover:underline" style={{ color: 'var(--text-faint)' }}>
-                    Clear
-                  </button>
-                )}
-              </div>
-            ) : (
               <>
                 <div>
-                  <p className="label">Subject</p>
-                  <Select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full">
-                    {subjects.map((s) => (
-                      <option key={s} value={s}>
-                        {shownName(s, profile)}
+                  <p className="label">Topic</p>
+                  <Select value={pickTopic} onChange={(e) => { setPickTopic(e.target.value); setPickSub(''); setBankPage(0); setView('choose') }} aria-label="Topic" className="w-full">
+                    {topics.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
                       </option>
                     ))}
                   </Select>
                 </div>
+                <div>
+                  <p className="label">Subtopic</p>
+                  <Select value={pickSub} onChange={(e) => { setPickSub(e.target.value); setBankPage(0); setView('choose') }} aria-label="Subtopic" className="w-full">
+                    <option value="">All subtopics</option>
+                    {pickSubs.map((x) => (
+                      <option key={x} value={x}>
+                        {displaySubtopic(x)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <p className="label">Type</p>
+                  <Chips
+                    value={pickType}
+                    onChange={(v) => { setPickType(v); setBankPage(0); setView('choose') }}
+                    options={[
+                      ['all', 'All'],
+                      ['mcq', 'Multiple choice'],
+                      ['short_answer', 'Written'],
+                    ]}
+                  />
+                </div>
+                <div className="rounded-[12px] border p-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-body)' }}>
+                  <strong className="font-semibold">{picks.length}</strong> on the worksheet{picks.length >= MAX_PICKS ? ' (the most it holds)' : ''}, in the order you added them.
+                  {picks.length > 0 && (
+                    <button type="button" onClick={() => setPicks(userId, [])} className="ml-2 font-medium hover:underline" style={{ color: 'var(--text-faint)' }}>
+                      Clear all
+                    </button>
+                  )}
+                  {view === 'sheet' && (
+                    <button type="button" onClick={() => setView('choose')} className="mt-2 block font-semibold text-[var(--brand)] hover:underline">
+                      Back to the questions
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
 
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
@@ -356,7 +457,42 @@ function Worksheets() {
           </aside>
 
           <section className="min-w-0">
-            {sheet ? (
+            {mode === 'picked' && (view === 'choose' || !sheet) ? (
+              <>
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <p className="mr-auto text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                    {bankTotal == null ? (bankBusy ? 'Loading the questions…' : '') : `${bankTotal} question${bankTotal === 1 ? '' : 's'} on ${pickSub ? displaySubtopic(pickSub) : pickTopic}. Tick the ones you want.`}
+                  </p>
+                  {bankTotal > 0 && (
+                    <>
+                      <button type="button" onClick={addAll} className="btn btn-outline control-sm">
+                        Add all {bankTotal}
+                      </button>
+                      <button type="button" onClick={removeAll} className="btn btn-quiet control-sm">
+                        Remove these
+                      </button>
+                    </>
+                  )}
+                </div>
+                <ul className="flex flex-col gap-3">
+                  {bank.map((q) => (
+                    <BankQuestion key={q.id} q={q} picked={picks.includes(q.id)} full={picks.length >= MAX_PICKS} onPick={() => togglePick(userId, q.id)} />
+                  ))}
+                  {!bankBusy && bankTotal === 0 && (
+                    <li className="rounded-[14px] border border-dashed p-8 text-center text-[13.5px]" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}>
+                      No questions here yet. Try another subtopic or type.
+                    </li>
+                  )}
+                  {bankTotal != null && bank.length < bankTotal && (
+                    <li className="flex justify-center pt-2">
+                      <button type="button" onClick={() => setBankPage((n) => n + 1)} disabled={bankBusy} className="btn btn-outline control-md disabled:opacity-50">
+                        {bankBusy ? 'Loading…' : 'Show more'}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              </>
+            ) : sheet ? (
               <>
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <button type="button" onClick={() => window.print()} className="btn btn-solid control-md">
