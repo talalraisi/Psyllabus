@@ -120,6 +120,16 @@ export async function POST(request) {
   const named = new Set(rows.flatMap((r) => [r.topic, r.unit, r.subtopic]))
   const topic = typeof body?.topic === 'string' && named.has(body.topic) ? body.topic : ''
 
+  // A quiz question the student has open and has not answered: Syllabi may
+  // help but not answer it (lib/tutor-prompt.js). Text only, and capped.
+  const quiz =
+    typeof body?.quiz?.stem === 'string'
+      ? {
+          stem: body.quiz.stem.slice(0, 3000),
+          options: Array.isArray(body.quiz.options) ? body.quiz.options.filter((o) => typeof o === 'string').slice(0, 8).map((o) => o.slice(0, 400)) : [],
+        }
+      : null
+
   const task = files.blocks.length || links.length ? 'tutor_files' : 'tutor'
   const claimed = await claim(supabase, task, subject)
   if (!claimed.ok) return NextResponse.json({ error: claimed.error, code: claimed.code }, { status: claimed.status })
@@ -153,7 +163,7 @@ export async function POST(request) {
       model,
       max_tokens: MAX_OUTPUT,
       output_config: { effort: 'medium' },
-      system: tutorSystem({ curriculum: profile.curriculum, subject, topic, rows, teacher: profile.account_type === 'teacher' }),
+      system: tutorSystem({ curriculum: profile.curriculum, subject, topic, rows, teacher: profile.account_type === 'teacher', quiz }),
       messages,
     },
     { signal: request.signal }

@@ -112,6 +112,7 @@ export function SyllabiProvider({ profile, children }) {
                 initialTopic={state.topic || ''}
                 initialInput={state.text || ''}
                 autoSend={Boolean(state.autoSend && state.text)}
+                quiz={state.quiz || null}
                 onSaved={saved}
               />
             </div>
@@ -126,7 +127,7 @@ export function SyllabiProvider({ profile, children }) {
  * A button that opens Syllabi about something. Renders nothing for a
  * student without Syllabi, so it can be dropped in anywhere.
  */
-export function AskSyllabi({ subject, topic, text, label = 'Ask Syllabi', context, autoSend = true, send = false, size = 'sm', className = '' }) {
+export function AskSyllabi({ subject, topic, text, label = 'Ask Syllabi', context, autoSend = true, send = false, size = 'sm', className = '', quiz = null, onOpen }) {
   const { available, open } = useSyllabi()
   if (!available) return null
   return (
@@ -134,7 +135,8 @@ export function AskSyllabi({ subject, topic, text, label = 'Ask Syllabi', contex
       type="button"
       onClick={(e) => {
         e.stopPropagation()
-        open({ subject, topic, text, autoSend, send, label: context })
+        onOpen?.()
+        open({ subject, topic, text, autoSend, send, label: context, quiz })
       }}
       className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-[transform,filter] hover:brightness-110 active:scale-[0.97] ${size === 'xs' ? 'h-7 px-2.5 text-[11.5px]' : 'h-8 px-3 text-[12.5px]'} ${className}`}
       style={{ background: 'var(--brand-tint)', color: 'var(--brand)' }}

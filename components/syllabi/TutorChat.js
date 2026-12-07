@@ -247,6 +247,9 @@ export default function TutorChat({
   initialTopic = '',
   autoSend = false,
   compact = false,
+  // A quiz question the student has not answered yet: Syllabi helps with it
+  // but will not give the answer away (lib/tutor-prompt.js).
+  quiz = null,
 }) {
   const [subject, setSubject] = useState(() => {
     if (chat?.subject && subjects.includes(chat.subject)) return chat.subject
@@ -386,6 +389,7 @@ export default function TutorChat({
         body: JSON.stringify({
           subject,
           topic: topic || undefined,
+          quiz: quiz?.stem ? { stem: String(quiz.stem).slice(0, 3000), options: Array.isArray(quiz.options) ? quiz.options.map((o) => `${o.id}) ${o.text}`).slice(0, 8) : [] } : undefined,
           messages: history.map(({ role, content, files: f }) => ({
             role,
             content: f?.length ? `${content}\n\n(Attached: ${f.map((x) => x.name).join(', ')})` : content,
@@ -696,6 +700,11 @@ export default function TutorChat({
               <SyllabiMark size={18} />
             </span>
             <p className="mt-4 text-[17px] font-semibold tracking-[-0.015em]">Ask about {topic || shortName(subject) || 'anything'}</p>
+            {quiz?.stem && (
+              <p className="mt-2 max-w-xs text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                You are on a quiz question, so Syllabi gives hints, not the answer, and this question earns no points.
+              </p>
+            )}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {starters.map((s) => (
                 <button key={s} type="button" onClick={() => send(s)} className="rounded-full border px-3 py-1.5 text-[12px] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}>

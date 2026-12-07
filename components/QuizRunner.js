@@ -240,6 +240,9 @@ export default function QuizRunner({
   const [userId, setUserId] = useState(null)
   const [secondsLeft, setSecondsLeft] = useState(null)
   const [hintsShown, setHintsShown] = useState({})
+  // Questions Syllabi was asked about before they were answered: a right
+  // answer to one of these was not the student's alone, so it pays no points.
+  const [assisted, setAssisted] = useState({})
   // Practice mode only: questionId → grading result, once marked.
   const [revealed, setRevealed] = useState({})
   const router = useRouter()
@@ -306,6 +309,7 @@ export default function QuizRunner({
           answersRef.current = kept.answers || {}
           setAnswers(kept.answers || {})
           setHintsShown(kept.hintsShown || {})
+          setAssisted(kept.assisted || {})
           setRevealed(kept.revealed || {})
           setCurrentIndex(Math.min(kept.currentIndex || 0, restored.length - 1))
           questionTimesRef.current = kept.questionTimes || {}
@@ -655,6 +659,7 @@ export default function QuizRunner({
     questionIds: questions.map((q) => q.id),
     answers: answersRef.current,
     hintsShown,
+    assisted,
     revealed,
     currentIndex,
     questionTimes: questionTimesRef.current,
@@ -678,7 +683,7 @@ export default function QuizRunner({
 
   useEffect(() => {
     if (keepRef.current && !droppedRef.current) saveOpenQuiz(snapshotRef.current())
-  }, [phase, answers, currentIndex, hintsShown, revealed, paused, leaving, secondsLeft, watch, questions])
+  }, [phase, answers, currentIndex, hintsShown, assisted, revealed, paused, leaving, secondsLeft, watch, questions])
 
   useEffect(() => {
     // The time on the question you were on counts up to the moment you left.
@@ -920,7 +925,7 @@ export default function QuizRunner({
       // question_id) means each question pays exactly once however many times
       // it comes back. Ignoring the conflict is the whole anti-farming rule.
       const credits = graded
-        .filter((g) => g.correct)
+        .filter((g) => g.correct && !assisted[g.question.id])
         .map((g) => ({
           user_id: userId,
           question_id: g.question.id,
@@ -943,7 +948,7 @@ export default function QuizRunner({
       }
       const byHeat = new Map()
       for (const g of graded) {
-        if (!g.correct || creditedBefore.has(g.question.id)) continue
+        if (!g.correct || assisted[g.question.id] || creditedBefore.has(g.question.id)) continue
         const h = heatOf(g.question.difficulty)
         const row = byHeat.get(h.key) || { label: h.label, each: h.points, n: 0 }
         row.n++
@@ -951,6 +956,7 @@ export default function QuizRunner({
       }
       pointsWhy = {
         paid: [...byHeat.values()],
+        assisted: graded.filter((g) => g.correct && assisted[g.question.id]).length,
         repeats: credits.filter((c) => creditedBefore.has(c.question_id)).length,
         wrong: graded.filter((g) => !g.correct).length,
       }
@@ -1182,7 +1188,7 @@ export default function QuizRunner({
     clearOpenQuiz()
     setPhase(PHASE.results)
     setSubmitting(false)
-  }, [userId, submitting, questions, currentIndex, secondsLeft, mode, subject, topic, subtopic, timed, mistakeRowsById, commitTime, supabase, clock])
+  }, [userId, submitting, questions, currentIndex, secondsLeft, mode, subject, topic, subtopic, timed, mistakeRowsById, commitTime, supabase, clock, assisted])
 
   /**
    * Sit the ones you got wrong again, now.
@@ -1613,9 +1619,11 @@ export default function QuizRunner({
                 subject={q.subject}
                 topic={q.subtopic}
                 context={`${q.subject} · ${q.subtopic || 'this question'}`}
-                label="Ask Syllabi"
+                label={assisted[q.id] ? 'Ask Syllabi · no points' : 'Ask Syllabi'}
                 className="ml-auto"
                 text={`Help me think through this ${q.subject} question. Give me a nudge and ask me what I would do next, but do not just give me the answer.\n\n${String(q.stem || '').slice(0, 1500)}${Array.isArray(q.options) && q.options.length ? `\n\n${q.options.map((o) => `${o.id}) ${o.text}`).join('\n')}` : ''}`}
+                quiz={{ stem: q.stem, options: q.options }}
+                onOpen={() => setAssisted((a) => ({ ...a, [q.id]: true }))}
               />
             )}
           </div>
@@ -2043,6 +2051,8 @@ export default function QuizRunner({
                       .map((r) => `${r.n} ${r.label} question${r.n === 1 ? '' : 's'} right × ${r.each}`)
                       .join(', ')}.`
                   : 'No new points this time.'}
+                {results.pointsWhy.assisted > 0 &&
+                  ` ${results.pointsWhy.assisted} right after asking Syllabi, which pay${results.pointsWhy.assisted === 1 ? 's' : ''} no points.`}
                 {results.pointsWhy.repeats > 0 &&
                   ` ${results.pointsWhy.repeats} you had already got right before, which pay${results.pointsWhy.repeats === 1 ? 's' : ''} only once.`}
                 {results.pointsWhy.wrong > 0 && ` Wrong answers pay nothing but count towards holding your level.`}
