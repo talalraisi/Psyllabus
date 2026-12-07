@@ -21,7 +21,12 @@ export default function Signup() {
   // stored with its wording.
   const [guardianOk, setGuardianOk] = useState(false)
   const [termsOk, setTermsOk] = useState(false)
-  const consented = guardianOk && termsOk
+  // Asked first, before anything else: a teacher's account is set up for
+  // teaching (lib/account.js), and a teacher is not asked for a parent's
+  // permission.
+  const [as, setAs] = useState('student')
+  const teacher = as === 'teacher'
+  const consented = (teacher || guardianOk) && termsOk
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
   /**
    * Whoever is already signed in on this device.
@@ -70,12 +75,19 @@ export default function Signup() {
       options: {
         // The code is carried through so onboarding can redeem it. The server
         // checks the email domain and the seat count, so nothing is self-granted.
-        data: {
-          full_name: name,
-          school_code: schoolCode.trim().toUpperCase(),
-          guardian_consent_text: CONSENT_TEXT.en,
-          guardian_consent_at: new Date().toISOString(),
-        },
+        data: teacher
+          ? {
+              full_name: name,
+              school_code: schoolCode.trim().toUpperCase(),
+              account_type: 'teacher',
+              terms_agreed_at: new Date().toISOString(),
+            }
+          : {
+              full_name: name,
+              school_code: schoolCode.trim().toUpperCase(),
+              guardian_consent_text: CONSENT_TEXT.en,
+              guardian_consent_at: new Date().toISOString(),
+            },
         // Where the confirmation link lands. Without this, Supabase sends
         // people to its own domain instead of back here.
         emailRedirectTo: getAuthCallbackUrl('/onboarding'),
@@ -128,7 +140,14 @@ export default function Signup() {
     // the email path: a stale session is how one account's answers end up on
     // another's profile.
     await supabase.auth.signOut()
-    
+    // Google keeps no answers of ours, so student or teacher waits on this
+    // device for onboarding to read.
+    try {
+      localStorage.setItem('psy:signup-as', as)
+    } catch {
+      // asked again in onboarding
+    }
+
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -158,8 +177,12 @@ export default function Signup() {
   return (
     <AuthShell
       eyebrow="Create an account"
-      title="One subject, free, for as long as you want."
-      intro="No card, no trial running out. Add a school code and every subject opens."
+      title={teacher ? 'Your teaching, in one place.' : 'One subject, free, for as long as you want.'}
+      intro={
+        teacher
+          ? 'Exam-style worksheets, the whole question bank and the syllabus for the subjects you teach. Never linked to your students.'
+          : 'No card, no trial running out. Add a school code and every subject opens.'
+      }
       footer={
         <>
           Already have an account?{' '}
@@ -169,6 +192,28 @@ export default function Signup() {
         </>
       }
     >
+      <div className="mb-5 grid w-full grid-cols-2 gap-1 rounded-full border p-1" role="radiogroup" aria-label="I am a" style={{ borderColor: 'var(--border-strong)' }}>
+        {[
+          ['student', 'Student', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0z'],
+          ['teacher', 'Teacher', 'M12 4 2 9l10 5 8-4v6h2V9zM6 12.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-3.5l-6 3z'],
+        ].map(([v, label, d]) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={as === v}
+            onClick={() => setAs(v)}
+            className="flex h-11 items-center justify-center gap-2 rounded-full text-[14px] font-semibold transition-colors"
+            style={as === v ? { background: 'var(--brand-tint)', color: 'var(--brand)' } : { color: 'var(--text-muted)' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d={d} />
+            </svg>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <GoogleButton onClick={handleGoogleSignup} disabled={loading} label="Continue with Google" />
 
       <OrRule />
@@ -242,6 +287,8 @@ export default function Signup() {
               />
             </div>
 
+            {/* A teacher's subjects open without one. */}
+            {!teacher && (
             <div>
               <label className="label" htmlFor="signup-code">
                 School code <span className="text-text-faint font-normal">(optional)</span>
@@ -260,13 +307,16 @@ export default function Signup() {
                 opens. Leave it blank to start on the free plan.
               </p>
             </div>
+            )}
 
             {/* Both unticked by default and both required. Pre-ticked consent
-                is not consent, and the PDPL wants it explicit for a minor. */}
+                is not consent, and the PDPL wants it explicit for a minor.
+                A teacher is not a minor: the terms only. */}
             <div
               className="flex flex-col rounded-[10px] border px-4"
               style={{ borderColor: 'var(--border-strong)' }}
             >
+              {!teacher && (
               <label className="flex cursor-pointer items-start gap-2.5 py-3">
                 <input
                   type="checkbox"
@@ -279,6 +329,7 @@ export default function Signup() {
                   I have my parent or guardian&rsquo;s permission to use Project Syllabus.
                 </span>
               </label>
+              )}
 
               <label className="flex cursor-pointer items-start gap-2.5 py-2.5">
                 <input

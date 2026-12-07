@@ -38,7 +38,7 @@ import { ReminderPrompt } from '@/components/Reminders'
 import WelcomeTour, { tourDone, resetTour } from '@/components/WelcomeTour'
 import MapPreview from '@/components/map/MapPreview'
 import { shownName } from '@/lib/course-levels'
-import { isTeacher } from '@/lib/account'
+import { isTeacher, useTeacherHint } from '@/lib/account'
 import TeacherHome from '@/components/TeacherHome'
 import ExamCheck from '@/components/ExamCheck'
 
@@ -148,6 +148,7 @@ export default function Dashboard() {
   const [planReady, setPlanReady] = useState(false)
   const [toured, setToured] = useState(true)
   const [loading, setLoading] = useState(true)
+  const teacherHint = useTeacherHint()
 
   // Skipping the tour (inside it) puts the plan box in its place.
   useEffect(() => {
@@ -323,7 +324,8 @@ export default function Dashboard() {
   if (loading) {
     return (
       <DashboardLayout profile={null}>
-        <PageLoading title="Dashboard" width="wide" variant="dashboard" />
+        {/* A teacher's home has none of the student's cards to sketch. */}
+        <PageLoading title="Dashboard" width="wide" variant={teacherHint ? undefined : 'dashboard'} />
       </DashboardLayout>
     )
   }

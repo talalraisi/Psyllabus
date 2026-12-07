@@ -15,6 +15,7 @@ import { realismNote, curriculumOf } from '@/lib/curriculum'
 import { claimFreeSubject } from '@/lib/free-claim'
 import StartStep from '@/components/onboarding/StartStep'
 import { invalidateProfile } from '@/lib/cache'
+import { rememberAccountType } from '@/lib/account'
 import {
   IB_CORE_SUBJECTS,
   CORE_GRADES,
@@ -107,7 +108,7 @@ export default function Onboarding() {
       const newGrades = {...targetGrades}
       delete newGrades[subject]
       setTargetGrades(newGrades)
-    } else if (!currentCurriculum || selectedSubjects.length < currentCurriculum.maxSubjects) {
+    } else if (!currentCurriculum || selectedSubjects.length < maxSubjects) {
       setSelectedSubjects([...selectedSubjects, subject])
     }
   }
@@ -134,7 +135,10 @@ export default function Onboarding() {
   // IB needs a grade for each chosen subject plus TOK and EE; other curricula
   // only need one per chosen subject.
   const ibTotal = predictedTotal(targetGrades, selectedSubjects)
-  const consentComplete = !needsConsent || (guardianOk && termsOk)
+  // A teacher is an adult: no parent's permission, only the terms.
+  const consentComplete = !needsConsent || ((teacher || guardianOk) && termsOk)
+  // Teachers choose the few subjects they teach; students up to the course's limit.
+  const maxSubjects = teacher ? 3 : currentCurriculum?.maxSubjects || 6
 
   // Targets are optional: any, all or none of them. Skipping says so on the button.
   const anyTargets = Object.values(targetGrades).some(Boolean)
@@ -184,7 +188,18 @@ export default function Onboarding() {
       const hasWork = (progressCount || 0) > 0 || (attemptCount || 0) > 0
       // Google never showed the boxes, so ask here. The metadata is only set by
       // the e-mail form, which records the wording as it goes.
-      setNeedsConsent(!user.user_metadata?.guardian_consent_text)
+      // A teacher who signed up by e-mail agreed to the terms there.
+      setNeedsConsent(!user.user_metadata?.guardian_consent_text && !user.user_metadata?.terms_agreed_at)
+      // Student or teacher, as chosen on the sign-up page (by e-mail it is on
+      // the account; through Google it was kept on this device). An existing
+      // profile's own answer, read below, wins.
+      let signedUpAs = user.user_metadata?.account_type
+      try {
+        signedUpAs = signedUpAs || localStorage.getItem('psy:signup-as')
+      } catch {
+        // nothing kept
+      }
+      if (signedUpAs === 'teacher') setTeacher(true)
       setAccount({ email: user.email, id: user.id })
       const edit = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('edit') === 'subjects'
       const everything =
@@ -279,10 +294,9 @@ export default function Onboarding() {
         // screen agreed to it. Stamping a timestamp with no text — which is
         // what this did for every Google account — records a consent nobody
         // was ever shown.
-        guardian_consent_at:
-          user.user_metadata?.guardian_consent_at || new Date().toISOString(),
-        guardian_consent_text:
-          user.user_metadata?.guardian_consent_text || (needsConsent ? CONSENT_TEXT.en : null),
+        // A parent's permission is a student's record; a teacher gives none.
+        guardian_consent_at: teacher ? null : user.user_metadata?.guardian_consent_at || new Date().toISOString(),
+        guardian_consent_text: teacher ? null : user.user_metadata?.guardian_consent_text || (needsConsent ? CONSENT_TEXT.en : null),
         curriculum,
         grad_year: gradYear,
         exam_session: session || null,
@@ -297,6 +311,14 @@ export default function Onboarding() {
       // rest rather than nothing.
       if (error && /undecided_levels|account_type/.test(error.message || '')) ({ error } = await save({}))
 
+      if (!error) {
+        rememberAccountType(teacher ? 'teacher' : 'student')
+        try {
+          localStorage.removeItem('psy:signup-as')
+        } catch {
+          // nothing kept
+        }
+      }
       if (error) {
         console.error('Profile save error:', error)
         setLoading(false)
@@ -321,7 +343,7 @@ export default function Onboarding() {
       }
 
       // A list being changed already has its free subject (or needs none).
-      if (skipFreePick) {
+      if (skipFreePick || teacher) {
         invalidateProfile(user.id)
         router.push(editing ? '/dashboard/profile' : '/dashboard')
         return
@@ -570,8 +592,17 @@ export default function Onboarding() {
                 </>
               ) : (
                 <>
-                  <strong className="font-semibold">Choose the subjects you actually take.</strong> You can change
-                  them later in Profile; your progress stays filed under each one.
+                  {teacher ? (
+                    <>
+                      <strong className="font-semibold">Choose the subjects you teach, up to three.</strong> They all open in
+                      full, and you can change them later in Profile.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="font-semibold">Choose the subjects you actually take.</strong> You can change
+                      them later in Profile; your progress stays filed under each one.
+                    </>
+                  )}
                 </>
               )}
             </p>
@@ -580,7 +611,7 @@ export default function Onboarding() {
                 how many are left without reading a fraction. */}
             <div className="mb-8 mt-6 flex items-center gap-3">
               <div className="flex gap-1.5">
-                {Array.from({ length: currentCurriculum.maxSubjects }, (_, i) => (
+                {Array.from({ length: maxSubjects }, (_, i) => (
                   <span
                     key={i}
                     className="h-1.5 w-7 rounded-full transition-colors duration-300"
@@ -592,7 +623,7 @@ export default function Onboarding() {
                 ))}
               </div>
               <span className="text-[12.5px] font-semibold tabular-nums" style={{ color: 'var(--brand)' }}>
-                {selectedSubjects.length} of {currentCurriculum.maxSubjects}
+                {selectedSubjects.length} of {maxSubjects}
               </span>
             </div>
 
@@ -885,6 +916,7 @@ export default function Onboarding() {
                 className="mb-7 border-t pt-6"
                 style={{ borderColor: 'var(--border)' }}
               >
+                {!teacher && (
                 <label className="flex cursor-pointer items-start gap-2.5 py-2.5">
                   <input
                     type="checkbox"
@@ -896,7 +928,8 @@ export default function Onboarding() {
                     {CONSENT_TEXT.en}
                   </span>
                 </label>
-                <label className="flex cursor-pointer items-start gap-2.5 border-t py-2.5" style={{ borderColor: 'var(--border)' }}>
+                )}
+                <label className={`flex cursor-pointer items-start gap-2.5 py-2.5 ${teacher ? '' : 'border-t'}`} style={{ borderColor: 'var(--border)' }}>
                   <input
                     type="checkbox"
                     checked={termsOk}

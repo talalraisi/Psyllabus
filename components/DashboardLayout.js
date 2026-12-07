@@ -33,7 +33,7 @@ import { SyllabiProvider } from '@/components/syllabi/SyllabiDrawer'
 import ThemeToggle from '@/components/ThemeToggle'
 import { StreakChip } from '@/components/Streak'
 import FriendsButton from '@/components/FriendsButton'
-import { isTeacher } from '@/lib/account'
+import { isTeacher, useTeacherHint } from '@/lib/account'
 import BetaBadge, { WithBeta } from '@/components/BetaBadge'
 import { Chevron } from '@/components/Select'
 
@@ -200,6 +200,10 @@ function Avatar({ profile, size = 32 }) {
 
 export default function DashboardLayout({ children, profile }) {
   const pathname = usePathname()
+  // Before the profile arrives, the menu this device last showed: a teacher
+  // no longer sees the student's menu flash up on every page.
+  const teacherHint = useTeacherHint()
+  const teacherView = profile ? isTeacher(profile) : teacherHint
   // Shared with every to-do list on the page (lib/todos.js), so ticking one
   // updates the count at once.
   const { todos } = useTodos()
@@ -418,7 +422,7 @@ export default function DashboardLayout({ children, profile }) {
       <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-2" aria-label="Main">
         {NAV_GROUPS.map((group, g) => {
           // A teacher sees the teaching tools, not a student's plan and progress.
-          const teacher = isTeacher(profile)
+          const teacher = teacherView
           const items = group.items.filter(
             (item) => (!item.ibOnly || !profile || profile.curriculum === 'IB') && !(teacher && item.student) && !(item.teacher && !teacher)
           )
@@ -639,7 +643,7 @@ export default function DashboardLayout({ children, profile }) {
           </WithBeta>
         </Link>
         <span className="ml-auto">
-          {!isTeacher(profile) && <FriendsButton />}
+          {!teacherView && <FriendsButton />}
         </span>
       </header>
 
