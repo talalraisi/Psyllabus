@@ -52,8 +52,41 @@ function Inline({ text }) {
   )
 }
 
+/**
+ * How much of a streaming answer to show.
+ *
+ * The model's words arrive in bursts, so showing them as they land read as
+ * lumps of text appearing. This types them out instead: a steady few
+ * characters a frame, faster when it falls behind so it never lags far,
+ * and the rest of the answer typed out after the stream ends rather than
+ * dropped in at once. An answer that was already there shows whole.
+ */
+function useTyped(text, streaming) {
+  const [len, setLen] = useState(() => (streaming ? 0 : text.length))
+  const behind = len < text.length
+  useEffect(() => {
+    if (!behind) return
+    const id = requestAnimationFrame(() =>
+      setLen((n) => Math.min(text.length, n + Math.max(2, Math.ceil((text.length - n) / 14))))
+    )
+    return () => cancelAnimationFrame(id)
+  }, [behind, len, text.length])
+  return { shownText: behind ? untilClosed(text.slice(0, len)) : text, typing: streaming || behind }
+}
+
+/** Never stop inside **bold** or $maths$: the markers would flash up raw. */
+function untilClosed(t) {
+  // Only a marker near the end: a lone $ far back is a price, not maths.
+  let out = t
+  const near = (i) => i >= 0 && out.length - i < 80
+  if ((out.match(/\*\*/g) || []).length % 2 && near(out.lastIndexOf('**'))) out = out.slice(0, out.lastIndexOf('**'))
+  if ((out.match(/(?<!\\)\$/g) || []).length % 2 && near(out.lastIndexOf('$'))) out = out.slice(0, out.lastIndexOf('$'))
+  return out
+}
+
 /** An answer as paragraphs and lists, built as elements so nothing a model writes becomes markup. */
-function Answer({ text, streaming }) {
+function Answer({ text: full, streaming }) {
+  const { shownText: text, typing } = useTyped(full, streaming)
   const blocks = []
   let list = null
   for (const raw of text.split('\n')) {
@@ -75,7 +108,7 @@ function Answer({ text, streaming }) {
   return (
     <div className="flex flex-col gap-3">
       {shown.map((b, i) => {
-        const last = streaming && i === shown.length - 1
+        const last = typing && i === shown.length - 1
         if (typeof b === 'string') {
           return (
             <p key={i} className={`whitespace-pre-wrap ${last ? 'sy-caret' : ''}`}>

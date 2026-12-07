@@ -27,6 +27,7 @@ import {
   statusFromPoints,
   masteryTarget,
   pointsForQuestion,
+  heatOf,
   pointsToNextLevel,
   masteryFraction,
   MASTERY_TARGET,
@@ -145,6 +146,45 @@ function Spinner() {
       aria-hidden="true"
     />
   )
+}
+
+/* Words that say what a question is about, not how it is asked. */
+const STOP = new Set('which what when where while their there these those about above after again being below between both could does doing during each from further have having into itself more most other over same should some such than that then them they this through under until very were will with your answer answers calculate determine estimate explain outline state show shown value values following figure diagram table given using correct option options statement statements student students question questions mass time energy force graph'.split(' '))
+
+function scenarioWords(stem) {
+  return new Set(
+    String(stem || '')
+      .toLowerCase()
+      .replace(/[^a-z\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 5 && !STOP.has(w))
+      .slice(0, 30)
+  )
+}
+
+/** Share of the smaller set's words found in the other: 1 is the same scenario. */
+function overlap(a, b) {
+  if (!a?.size || !b?.size) return 0
+  let n = 0
+  for (const w of a) if (b.has(w)) n++
+  return n / Math.min(a.size, b.size)
+}
+
+/**
+ * `count` questions from `pool`, in pool order, skipping any that read as the
+ * same scenario as one already chosen; the least alike fill any gap.
+ */
+function spreadOut(pool, count, wordsOf) {
+  const chosen = []
+  const skipped = []
+  for (const q of pool) {
+    if (chosen.length >= count) break
+    const w = wordsOf(q)
+    if (chosen.some((c) => overlap(w, wordsOf(c)) >= 0.5)) skipped.push(q)
+    else chosen.push(q)
+  }
+  skipped.sort((a, b) => Math.max(0, ...chosen.map((c) => overlap(wordsOf(a), wordsOf(c)))) - Math.max(0, ...chosen.map((c) => overlap(wordsOf(b), wordsOf(c)))))
+  return [...chosen, ...skipped].slice(0, count)
 }
 
 export default function QuizRunner({
@@ -454,7 +494,18 @@ export default function QuizRunner({
         .filter((q) => lastSeenAt.has(q.id))
         .sort((a, b) => new Date(lastSeenAt.get(a.id)) - new Date(lastSeenAt.get(b.id)))
 
-      const picked = [...unseen, ...seen].slice(0, target)
+      // Unseen first, then spread out: from a pool a few times the size of
+      // the paper, each next question is the first that is not about the same
+      // thing as one already chosen (two floating-buoy questions in one quiz,
+      // and no pendulum in a quiz called "Mass-spring and pendulum systems").
+      const ordered = [...unseen, ...seen]
+      let picked = ordered.slice(0, target)
+      if (ordered.length > target && mode !== 'paper') {
+        const pool = ordered.slice(0, Math.max(target * 4, 40))
+        const { data: stemRows } = await supabase.from('questions').select('id, stem').in('id', pool.map((q) => q.id))
+        const words = new Map((stemRows || []).map((r) => [r.id, scenarioWords(r.stem)]))
+        picked = spreadOut(pool, target, (q) => words.get(q.id))
+      }
       const { data: fullRows } = await supabase
         .from('questions')
         .select('*')
@@ -858,6 +909,8 @@ export default function QuizRunner({
 
     let earnedSummary = []
     let clearedFromBank = 0
+    // Where this attempt's points came from, to show beside them.
+    let pointsWhy = null
 
     // Award mastery points, then restate each touched subtopic from its running
     // total. Every subtopic this paper covered is scored on its own questions,
@@ -875,6 +928,32 @@ export default function QuizRunner({
           subtopic: g.question.subtopic,
           points: pointsForQuestion(g.question.difficulty),
         }))
+
+      // Which right answers had already paid on an earlier attempt: they pay
+      // nothing now, and the result screen says so rather than leaving a
+      // perfect score with a small number and no reason.
+      let creditedBefore = new Set()
+      if (credits.length) {
+        const { data: prior } = await supabase
+          .from('mastery_credits')
+          .select('question_id')
+          .eq('user_id', userId)
+          .in('question_id', credits.map((c) => c.question_id))
+        creditedBefore = new Set((prior || []).map((r) => r.question_id))
+      }
+      const byHeat = new Map()
+      for (const g of graded) {
+        if (!g.correct || creditedBefore.has(g.question.id)) continue
+        const h = heatOf(g.question.difficulty)
+        const row = byHeat.get(h.key) || { label: h.label, each: h.points, n: 0 }
+        row.n++
+        byHeat.set(h.key, row)
+      }
+      pointsWhy = {
+        paid: [...byHeat.values()],
+        repeats: credits.filter((c) => creditedBefore.has(c.question_id)).length,
+        wrong: graded.filter((g) => !g.correct).length,
+      }
 
       if (credits.length) {
         await supabase.from('mastery_credits').upsert(credits, {
@@ -1096,6 +1175,7 @@ export default function QuizRunner({
       totalMarks,
       elapsed,
       earned: earnedSummary,
+      pointsWhy,
       clearedFromBank,
     })
     droppedRef.current = true
@@ -1955,7 +2035,20 @@ export default function QuizRunner({
             everyone who does not. */}
         {results.earned?.length > 0 && (
           <section className="mt-12">
-            <h2 className="mb-4 text-[15px] font-semibold tracking-[-0.012em]">Mastery</h2>
+            <h2 className="mb-2 text-[15px] font-semibold tracking-[-0.012em]">Mastery</h2>
+            {results.pointsWhy && (
+              <p className="mb-4 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {results.pointsWhy.paid.length
+                  ? `+${pointsEarned.toFixed(2)} points: ${results.pointsWhy.paid
+                      .map((r) => `${r.n} ${r.label} question${r.n === 1 ? '' : 's'} right × ${r.each}`)
+                      .join(', ')}.`
+                  : 'No new points this time.'}
+                {results.pointsWhy.repeats > 0 &&
+                  ` ${results.pointsWhy.repeats} you had already got right before, which pay${results.pointsWhy.repeats === 1 ? 's' : ''} only once.`}
+                {results.pointsWhy.wrong > 0 && ` Wrong answers pay nothing but count towards holding your level.`}
+                {' '}Harder questions pay more: Low 0.5 up to Burning 1.5.
+              </p>
+            )}
             <ul className="stagger flex flex-col gap-4">
               {results.earned.map((e) => {
                 const next = pointsToNextLevel(e.points, e.target)

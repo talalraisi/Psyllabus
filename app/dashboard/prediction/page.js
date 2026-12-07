@@ -10,7 +10,7 @@ import DashboardLayout from '@/components/DashboardLayout'
 import { Page, PageHeader, Section, EmptyState, PageLoading, Spinner } from '@/components/PageShell'
 import { startLoading, stopLoading } from '@/components/LoadingBar'
 import { getSlugForSubject } from '@/lib/subject-map'
-import { buildEffectiveProgressMap } from '@/lib/decay'
+import { buildEffectiveProgressMap, buildProgressDetailMap } from '@/lib/decay'
 import { canUse } from '@/lib/access'
 import LockedPanel from '@/components/LockedPanel'
 import { predictDiploma, CONFIDENCE_COPY } from '@/lib/prediction'
@@ -24,6 +24,7 @@ export default function PredictionPage() {
   const [profile, setProfile] = useState(null)
   const [syllabus, setSyllabus] = useState([])
   const [effective, setEffective] = useState({})
+  const [details, setDetails] = useState({})
   const [targets, setTargets] = useState({})
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -67,6 +68,7 @@ export default function PredictionPage() {
 
       setSyllabus(syllabusRows || [])
       setEffective(buildEffectiveProgressMap(progressRows))
+      setDetails(buildProgressDetailMap(progressRows))
       setLoading(false)
     }
     load()
@@ -78,8 +80,9 @@ export default function PredictionPage() {
       profile: { ...profile, target_grades: targets },
       syllabusRows: syllabus,
       effectiveMap: effective,
+      details,
     })
-  }, [profile, syllabus, effective, targets])
+  }, [profile, syllabus, effective, details, targets])
 
   if (loading || !prediction) {
     return (
@@ -282,7 +285,7 @@ export default function PredictionPage() {
                           </p>
                           <p className="t-caption mt-1">
                             {s.tested
-                              ? `Based on the ${s.tested} of ${s.total} subtopics you have tested`
+                              ? `So far: based on ${s.tested} of ${s.total} subtopics${s.answered ? `, ${s.right} of your last ${s.answered} answers right` : ''}`
                               : 'Not studied yet, so not predicted'}
                             {s.confidence === 'low' && ' · low confidence'}
                           </p>

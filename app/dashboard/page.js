@@ -40,6 +40,7 @@ import MapPreview from '@/components/map/MapPreview'
 import { shownName } from '@/lib/course-levels'
 import { isTeacher } from '@/lib/account'
 import TeacherHome from '@/components/TeacherHome'
+import ExamCheck from '@/components/ExamCheck'
 
 function greeting(now) {
   const hour = now.getHours()
@@ -198,7 +199,7 @@ export default function Dashboard() {
             .from('progress')
             // Only what the maps read. select('*') pulled every column of every
             // row across six subjects to use four of them.
-            .select('subject, topic, subtopic, status, mastery_points, updated_at, last_correct_at')
+            .select('subject, topic, subtopic, status, mastery_points, updated_at, last_correct_at, recent_correct, recent_total')
             .eq('user_id', user.id),
           supabase
             .from('mistakes')
@@ -424,6 +425,8 @@ export default function Dashboard() {
             first thing. It has one now — the next subtopic to sit, or the
             first one if nothing has been sat yet — and everything else is
             reference underneath it. */}
+        <ExamCheck profile={profile} onChange={(x) => setProfile((p) => ({ ...p, ...x }))} />
+
         {!toured ? (
           <WelcomeTour
             profile={profile}

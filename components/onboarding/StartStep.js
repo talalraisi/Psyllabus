@@ -87,57 +87,32 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
       </div>
     </div>
 
+    {/* The exam session itself, not a graduation year: "the year you
+        graduate" read as the end of the school year to some and the start to
+        others, and a Grade 12 sitting in May 2027 was filed under 2028. */}
     {curriculum && !teacher && (
-      <div className="mb-7 step-enter">
-        <p className="label" id="gradyear-label">
-          What year do you graduate?
+      <div className="mb-8 step-enter">
+        <p className="label" id="session-label">
+          When do you sit your final exams?
         </p>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5" role="group" aria-labelledby="gradyear-label">
-          {[...new Set(sessions.map((x) => x.year))].map((year) => {
-            const on = gradYear === String(year)
+        <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="session-label">
+          {sessions.slice(0, 6).map((x) => {
+            const on = session === x.key
+            const mays = sessions.filter((y) => y.key.startsWith('M'))
+            const hint = x.key === mays[0]?.key ? 'Final year (Grade 12, DP2)' : x.key === mays[1]?.key ? 'First year (Grade 11, DP1)' : x.key.startsWith('N') ? 'November session' : ''
             return (
               <button
-                key={year}
+                key={x.key}
                 type="button"
                 aria-pressed={on}
-                onClick={() => {
-                  // May is when almost everyone sits; November is offered beside it.
-                  const may = sessions.find((x) => x.year === year && x.key.startsWith('M'))
-                  onYear(String(year), (may || sessions.find((x) => x.year === year))?.key || '')
-                }}
-                className={`rounded-full border py-3 text-[14px] font-semibold tabular-nums transition-colors duration-150 ${on ? 'chip-active' : 'chip hover:border-border-strong'}`}
+                onClick={() => onYear(String(x.year), x.key)}
+                className={`flex flex-col items-center justify-center rounded-[16px] border py-2.5 transition-colors duration-150 ${on ? 'chip-active' : 'chip hover:border-border-strong'}`}
               >
-                {year}
+                <span className="text-[15px] font-semibold">{x.label}</span>
+                <span className="text-[11.5px] font-normal opacity-80">{hint || x.key}</span>
               </button>
             )
           })}
-        </div>
-      </div>
-    )}
-
-    {offered && gradYear && !teacher && (
-      <div className="mb-8 step-enter">
-        <p className="label" id="session-label">
-          Which exam session do you sit?
-        </p>
-        <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="session-label">
-          {sessions
-            .filter((x) => String(x.year) === gradYear)
-            .map((x) => {
-              const on = session === x.key
-              return (
-                <button
-                  key={x.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => onSession(x.key)}
-                  className={`flex flex-col items-center justify-center rounded-[16px] border py-2.5 transition-colors duration-150 ${on ? 'chip-active' : 'chip hover:border-border-strong'}`}
-                >
-                  <span className="text-[15px] font-semibold">{x.label}</span>
-                  <span className="text-[11.5px] font-normal tabular-nums opacity-80">{x.key}</span>
-                </button>
-              )
-            })}
         </div>
       </div>
     )}
@@ -163,7 +138,7 @@ export default function StartStep({ curriculum, offered, gradYear, session, emai
             }}
             className="btn btn-solid control-md mt-4 w-full"
           >
-            {waitlist === 'sending' ? 'Saving…' : gradYear || teacher ? 'Tell me when it is ready' : 'Pick your graduation year first'}
+            {waitlist === 'sending' ? 'Saving…' : gradYear || teacher ? 'Tell me when it is ready' : 'Pick when you sit your exams first'}
           </button>
         )}
         {waitlist === 'error' && (
