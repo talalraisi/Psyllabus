@@ -10,6 +10,7 @@
  * still hold.
  *
  *   node scripts/content/physics-stems.mjs --claude-cap <total $>          find + rewrite, writes a review file
+ *   node scripts/content/physics-stems.mjs --verify --claude-cap <total $>  asks of each rewrite: can it still be answered?
  *   node scripts/content/physics-stems.mjs --apply                          writes the checked rewrites to the bank
  *
  * State and the before/after of every change are kept in
@@ -190,15 +191,70 @@ In why, say in a few words what you took out.`,
       : next.length < q.stem.length * 0.4
         ? 'much shorter'
         : null
-    rewrites.push({ ids: q.ids, before: q.stem, after: next, why: r.why, problem })
+    rewrites.push({ ids: q.ids, before: q.stem, after: next, why: r.why, answer: q.correct_answer, problem })
   })
   state.rewrites = rewrites
   keep()
   return rewrites
 }
 
+const VERIFY_SCHEMA = {
+  type: 'object',
+  properties: {
+    answerable: { type: 'boolean' },
+    why: { type: 'string' },
+  },
+  required: ['answerable', 'why'],
+  additionalProperties: false,
+}
+
+/**
+ * Taking the method out can take out something the question needs: a
+ * moment of inertia of ½MR² is given on real papers, not known. Each rewrite
+ * is read against the original and the answer: could a student with the IB
+ * Physics data booklet still reach exactly this answer from the new stem?
+ */
+async function verify() {
+  const list = (state.rewrites || []).filter((r) => !r.problem)
+  const requests = list.map((r, i) => ({
+    custom_id: `v${i}`,
+    params: claudeParams({
+      model: 'claude-sonnet-5-5',
+      effort: 'low',
+      maxTokens: 1500,
+      system: [
+        `You check edits to IB Diploma Physics questions (2025 course). An edit removed words that gave the method away. Decide whether a strong student who has only the new stem, any options, and the IB Physics data booklet (equations and constants), and who knows the syllabus, can still reach exactly the given correct answer. Answer false if the edit removed information the question needs that is not in the data booklet and not something the syllabus expects students to know (for example a shape's moment of inertia, a model specific to the question, a value, an assumption, or the point of a find-the-error question). In why, say briefly what is missing, or "fine".`,
+      ],
+      user: `ORIGINAL STEM:\n${r.before}\n\nNEW STEM:\n${r.after}\n\nCorrect answer: ${r.answer ?? '(see original)'}`,
+      schema: VERIFY_SCHEMA,
+    }),
+  }))
+  const out = await runClaude(requests, {
+    cap: CAP,
+    note: 'physics stems: verify',
+    batchId: state.verifyBatch,
+    onSubmit: (id) => {
+      state.verifyBatch = id
+      keep()
+    },
+  })
+  list.forEach((r, i) => {
+    const v = out[`v${i}`]?.data
+    r.verified = v ? v.answerable : false
+    r.verifyWhy = v ? v.why : out[`v${i}`]?.error || 'no answer'
+    if (!r.verified) r.problem = `would no longer be answerable: ${r.verifyWhy}`
+  })
+  keep()
+  const ok = (state.rewrites || []).filter((r) => !r.problem)
+  console.log(`${ok.length} rewrites pass, ${state.rewrites.length - ok.length} held back`)
+  fs.writeFileSync(
+    file('review.txt'),
+    state.rewrites.map((r) => `${r.problem ? `HELD BACK (${r.problem})` : 'OK'} · ${r.why}\nBEFORE: ${r.before}\nAFTER:  ${r.after}\n`).join('\n')
+  )
+}
+
 async function apply() {
-  const rewrites = (state.rewrites || []).filter((r) => !r.problem)
+  const rewrites = (state.rewrites || []).filter((r) => !r.problem && r.verified)
   if (!rewrites.length) return console.log('Nothing to apply. Run without --apply first.')
   const c = await connect({ quiet: true })
   let n = 0
@@ -217,6 +273,19 @@ async function apply() {
 
 if (args.includes('--apply')) {
   await apply()
+} else if (args.includes('--verify')) {
+  if (!CAP) throw new Error('Give --claude-cap: the ledger total plus what may be spent.')
+  // Rewrites made before the answer was kept: read it back.
+  const missing = (state.rewrites || []).filter((r) => r.answer == null)
+  if (missing.length) {
+    const c = await connect({ quiet: true })
+    const { rows } = await c.query('select id, correct_answer from questions where id = any($1::uuid[])', [missing.map((r) => r.ids[0])])
+    await c.end()
+    const byId = new Map(rows.map((x) => [x.id, x.correct_answer]))
+    for (const r of missing) r.answer = byId.get(r.ids[0]) ?? null
+    keep()
+  }
+  await verify()
 } else {
   if (!CAP) throw new Error('Give --claude-cap: the ledger total plus what may be spent.')
   const questions = await bank()
