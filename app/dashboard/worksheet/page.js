@@ -204,7 +204,9 @@ function Worksheets() {
 
   /** Another question on the same topic, one not on the sheet already. */
   const swap = async (q) => {
-    const on = new Set(sheet.questions.map((x) => x.id))
+    // Optional on purpose: the React Compiler reads this as a dependency
+    // while rendering, when there may be no sheet yet.
+    const on = new Set((sheet?.questions || []).map((x) => x.id))
     let options = pool.filter((r) => r.topic === q.topic && !on.has(r.id))
     if (!options.length) {
       const { data } = await supabase.from('questions').select('id, topic').eq('subject', q.subject).eq('verified', true).eq('topic', q.topic).eq('question_type', q.question_type).limit(200)
